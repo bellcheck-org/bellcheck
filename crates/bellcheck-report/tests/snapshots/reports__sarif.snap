@@ -1,0 +1,61 @@
+---
+source: crates/bellcheck-report/tests/reports.rs
+expression: rendered
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "fixtures/contracts/bell001_broken/src/lib.rs"
+                },
+                "region": {
+                  "endColumn": 40,
+                  "endLine": 11,
+                  "startColumn": 38,
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "`to` is a MuxedAddress and is used as a storage key"
+          },
+          "properties": {
+            "confidence": "high",
+            "fixHint": "Key by to.address() and publish to.id() in events.",
+            "sourceUrls": [
+              "https://example.org/bell"
+            ]
+          },
+          "ruleId": "BELL001"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/bellcheck-org/bellcheck",
+          "name": "bellcheck",
+          "rules": [
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "id": "BELL001",
+              "shortDescription": {
+                "text": "BELL001"
+              }
+            }
+          ],
+          "version": "0.1.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

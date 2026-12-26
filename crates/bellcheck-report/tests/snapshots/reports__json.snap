@@ -1,0 +1,53 @@
+---
+source: crates/bellcheck-report/tests/reports.rs
+expression: rendered
+---
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "bellcheck",
+    "version": "0.1.0"
+  },
+  "target": {
+    "kind": "path",
+    "value": "fixtures"
+  },
+  "started_at": "2026-12-26T20:00:00Z",
+  "findings": [
+    {
+      "rule_id": "BELL001",
+      "severity": "error",
+      "confidence": "high",
+      "location": {
+        "file": "fixtures/contracts/bell001_broken/src/lib.rs",
+        "line": 11,
+        "column": 38,
+        "end_line": 11,
+        "end_column": 40
+      },
+      "message": "`to` is a MuxedAddress and is used as a storage key",
+      "fix_hint": "Key by to.address() and publish to.id() in events.",
+      "source_urls": [
+        "https://example.org/bell"
+      ]
+    }
+  ],
+  "summary": {
+    "files_scanned": 4,
+    "findings_total": 1,
+    "findings_by_severity": {
+      "error": 1,
+      "warn": 0,
+      "info": 0
+    },
+    "findings_by_rule": {
+      "BELL001": 1
+    }
+  },
+  "notes": [
+    "BELL005: stellar-cli version not checked (not found on PATH and --stellar-cli not given)."
+  ],
+  "limits": [
+    "Scanned code is never built or run."
+  ]
+}

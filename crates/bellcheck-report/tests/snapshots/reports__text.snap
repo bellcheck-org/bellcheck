@@ -1,0 +1,20 @@
+---
+source: crates/bellcheck-report/tests/reports.rs
+expression: rendered
+---
+bellcheck 0.1.0
+Target: fixtures
+Scanned 4 file(s) at 2026-12-26T20:00:00Z
+
+fixtures/contracts/bell001_broken/src/lib.rs
+  error[BELL001] high confidence (line 11, column 38): `to` is a MuxedAddress and is used as a storage key
+    fix: Key by to.address() and publish to.id() in events.
+    source: https://example.org/bell
+
+Summary: 1 finding(s): 1 error(s), 0 warning(s), 0 info in 4 file(s)
+
+Notes:
+  - BELL005: stellar-cli version not checked (not found on PATH and --stellar-cli not given).
+
+Limits:
+  - Scanned code is never built or run.
