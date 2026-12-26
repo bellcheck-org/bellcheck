@@ -46,9 +46,23 @@ expression: rendered
               "defaultConfiguration": {
                 "level": "error"
               },
+              "fullDescription": {
+                "text": "Under Protocol 30 (CAP-84) a muxed contract address cannot be used as a contract storage key. The host traps when it finds one in a storage key."
+              },
+              "help": {
+                "text": "Key storage by to.address() (the G... or C... address) and publish to.id() in events."
+              },
+              "helpUri": "https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide",
               "id": "BELL001",
+              "name": "muxed-storage-key",
+              "properties": {
+                "confidence": "high",
+                "tags": [
+                  "CAP-84"
+                ]
+              },
               "shortDescription": {
-                "text": "BELL001"
+                "text": "MuxedAddress used as a storage key"
               }
             }
           ],
