@@ -27,6 +27,7 @@ pub trait ProjectRule {
 
 pub mod bell001_muxed_storage_key;
 pub mod bell002_plain_address_destination;
+pub mod bell005_sdk_cli_mismatch;
 
 /// The per-file rules, in a fixed order.
 pub fn file_rules() -> Vec<Box<dyn Rule>> {
@@ -38,7 +39,7 @@ pub fn file_rules() -> Vec<Box<dyn Rule>> {
 
 /// The project rules, in a fixed order.
 pub fn project_rules() -> Vec<Box<dyn ProjectRule>> {
-    Vec::new()
+    vec![Box::new(bell005_sdk_cli_mismatch::Bell005SdkCliMismatch)]
 }
 
 /// Metadata for every registered rule, sorted by rule id.
@@ -55,4 +56,17 @@ pub fn all_rule_meta() -> Vec<RuleMeta> {
 /// Metadata for a registered rule id, if the rule is registered.
 pub fn rule_meta(id: &str) -> Option<RuleMeta> {
     all_rule_meta().into_iter().find(|meta| meta.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registers_the_three_poc_rules() {
+        let ids: Vec<&str> = all_rule_meta().iter().map(|meta| meta.id).collect();
+        assert_eq!(ids, vec!["BELL001", "BELL002", "BELL005"]);
+        assert!(rule_meta("BELL001").is_some());
+        assert!(rule_meta("BELL999").is_none());
+    }
 }
