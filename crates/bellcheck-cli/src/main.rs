@@ -1,5 +1,201 @@
 //! Command line entry point for Bellcheck.
 
-fn main() {
-    println!("bellcheck {}", env!("CARGO_PKG_VERSION"));
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command as ProcessCommand, ExitCode};
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use semver::Version;
+
+use bellcheck_core::{scan, Project, ScanOptions, ScanReport, Severity};
+use bellcheck_report::{render, Format};
+
+/// Exit code for a clean run (no findings at or above `--fail-on`).
+const EXIT_CLEAN: u8 = 0;
+/// Exit code when findings reach `--fail-on`.
+const EXIT_FINDINGS: u8 = 1;
+/// Exit code for a usage error.
+const EXIT_USAGE: u8 = 2;
+/// Exit code for an internal error.
+const EXIT_INTERNAL: u8 = 3;
+
+#[derive(Parser)]
+#[command(
+    name = "bellcheck",
+    version,
+    about = "Find Protocol 28 and 30 migration pitfalls in Soroban contracts"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Scan a Soroban crate or workspace (static, offline, no keys)
+    Scan(ScanArgs),
+}
+
+#[derive(Args)]
+struct ScanArgs {
+    /// Path to the crate or workspace to scan
+    path: PathBuf,
+    /// Output format
+    #[arg(long, value_enum, default_value_t = FormatArg::Text)]
+    format: FormatArg,
+    /// Write the report to a file instead of stdout
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+    /// Exit with code 1 when a finding has this severity or higher
+    #[arg(long, value_enum, default_value_t = FailOn::Error)]
+    fail_on: FailOn,
+    /// stellar-cli version for BELL005 (for example 30.0.1). Default: run `stellar --version` from PATH.
+    #[arg(long, value_name = "VERSION")]
+    stellar_cli: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FormatArg {
+    Text,
+    Json,
+    Sarif,
+}
+
+impl From<FormatArg> for Format {
+    fn from(value: FormatArg) -> Self {
+        match value {
+            FormatArg::Text => Format::Text,
+            FormatArg::Json => Format::Json,
+            FormatArg::Sarif => Format::Sarif,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum FailOn {
+    Error,
+    Warn,
+    Never,
+}
+
+enum CliError {
+    Usage(String),
+    Internal(String),
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let code = match run(cli) {
+        Ok(code) => code,
+        Err(CliError::Usage(message)) => {
+            eprintln!("error: {message}");
+            EXIT_USAGE
+        }
+        Err(CliError::Internal(message)) => {
+            eprintln!("error: {message}");
+            EXIT_INTERNAL
+        }
+    };
+    ExitCode::from(code)
+}
+
+fn run(cli: Cli) -> Result<u8, CliError> {
+    match cli.command {
+        Command::Scan(args) => run_scan(args),
+    }
+}
+
+fn run_scan(args: ScanArgs) -> Result<u8, CliError> {
+    if !args.path.exists() {
+        return Err(CliError::Usage(format!(
+            "path not found: {}",
+            args.path.display()
+        )));
+    }
+    let stellar_cli = resolve_stellar_cli(args.stellar_cli.as_deref())?;
+    let project = Project::load(&args.path, stellar_cli)
+        .map_err(|err| CliError::Internal(err.to_string()))?;
+    let started_at = now_rfc3339().map_err(CliError::Internal)?;
+    let options = ScanOptions {
+        tool_version: env!("CARGO_PKG_VERSION").to_string(),
+        started_at,
+    };
+    let report = scan(&project, &options);
+    let rendered = render(args.format.into(), &report)
+        .map_err(|err| CliError::Internal(format!("could not render the report: {err}")))?;
+    match &args.output {
+        Some(path) => write_output(path, &rendered).map_err(CliError::Internal)?,
+        None => print!("{rendered}"),
+    }
+    Ok(exit_code(args.fail_on, &report))
+}
+
+fn write_output(path: &Path, contents: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            return Err(format!(
+                "output directory does not exist: {}",
+                parent.display()
+            ));
+        }
+    }
+    fs::write(path, contents).map_err(|err| format!("could not write {}: {err}", path.display()))
+}
+
+fn exit_code(fail_on: FailOn, report: &ScanReport) -> u8 {
+    let threshold = match fail_on {
+        FailOn::Error => Some(Severity::Error),
+        FailOn::Warn => Some(Severity::Warn),
+        FailOn::Never => None,
+    };
+    match threshold {
+        None => EXIT_CLEAN,
+        Some(minimum)
+            if report
+                .findings
+                .iter()
+                .any(|finding| finding.severity >= minimum) =>
+        {
+            EXIT_FINDINGS
+        }
+        Some(_) => EXIT_CLEAN,
+    }
+}
+
+fn resolve_stellar_cli(explicit: Option<&str>) -> Result<Option<Version>, CliError> {
+    match explicit {
+        Some(raw) => parse_version(raw).map(Some).ok_or_else(|| {
+            CliError::Usage(format!(
+                "invalid --stellar-cli version: '{raw}' (expected something like 30.0.1)"
+            ))
+        }),
+        None => Ok(detect_stellar_cli()),
+    }
+}
+
+/// Run `stellar --version` and parse the first version number from its output.
+fn detect_stellar_cli() -> Option<Version> {
+    let output = ProcessCommand::new("stellar")
+        .arg("--version")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split_whitespace().find_map(parse_version)
+}
+
+fn parse_version(raw: &str) -> Option<Version> {
+    let trimmed = raw.trim().trim_start_matches('v');
+    if trimmed.is_empty() {
+        return None;
+    }
+    Version::parse(trimmed).ok()
+}
+
+fn now_rfc3339() -> Result<String, String> {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|err| format!("could not format the current time: {err}"))
 }
