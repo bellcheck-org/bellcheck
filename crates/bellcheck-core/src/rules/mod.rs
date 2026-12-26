@@ -26,12 +26,10 @@ pub trait ProjectRule {
 }
 
 pub mod bell001_muxed_storage_key;
-pub mod bell002_plain_address_destination;
-pub mod bell005_sdk_cli_mismatch;
 
 /// The per-file rules, in a fixed order.
 pub fn file_rules() -> Vec<Box<dyn Rule>> {
-    Vec::new()
+    vec![Box::new(bell001_muxed_storage_key::Bell001MuxedStorageKey)]
 }
 
 /// The project rules, in a fixed order.
