@@ -116,3 +116,108 @@ fn build_notes(project: &Project) -> Vec<String> {
     }
     notes
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Location;
+    use std::path::PathBuf;
+
+    fn testdata(name: &str) -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata")
+            .join("bell005")
+            .join(name)
+    }
+
+    fn options() -> ScanOptions {
+        ScanOptions {
+            tool_version: "0.1.0".to_string(),
+            started_at: "2026-12-26T20:00:00Z".to_string(),
+        }
+    }
+
+    #[test]
+    fn adds_a_note_when_stellar_cli_is_not_checked() {
+        let project = Project::load(&testdata("one_major"), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("stellar-cli version not checked")));
+        assert!(report.findings.is_empty());
+    }
+
+    #[test]
+    fn adds_a_note_when_there_is_no_lockfile() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("no Cargo.lock found")));
+    }
+
+    #[test]
+    fn sorts_findings_by_file_line_column_and_rule() {
+        let meta = crate::rules::bell001_muxed_storage_key::META;
+        let at = |file: &str, line: u32, column: u32, rule: &str| {
+            let mut finding = Finding::from_meta(
+                &meta,
+                Some(Location {
+                    file: PathBuf::from(file),
+                    line,
+                    column,
+                    end_line: line,
+                    end_column: column + 1,
+                }),
+                "message",
+            );
+            finding.rule_id = rule.to_string();
+            finding
+        };
+        let mut findings = vec![
+            at("b.rs", 1, 1, "BELL001"),
+            at("a.rs", 9, 1, "BELL001"),
+            at("a.rs", 2, 5, "BELL002"),
+            at("a.rs", 2, 5, "BELL001"),
+        ];
+        sort_findings(&mut findings);
+        let order: Vec<(String, u32, String)> = findings
+            .iter()
+            .map(|f| {
+                let location = f.location.as_ref().expect("location");
+                (
+                    location.file.to_string_lossy().to_string(),
+                    location.line,
+                    f.rule_id.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            order,
+            vec![
+                ("a.rs".to_string(), 2, "BELL001".to_string()),
+                ("a.rs".to_string(), 2, "BELL002".to_string()),
+                ("a.rs".to_string(), 9, "BELL001".to_string()),
+                ("b.rs".to_string(), 1, "BELL001".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn summary_counts_findings_by_severity_and_rule() {
+        let project = Project::load(
+            &testdata("two_majors"),
+            Some(semver::Version::new(30, 0, 1)),
+        )
+        .expect("load");
+        let report = scan(&project, &options());
+        assert_eq!(report.summary.findings_total, 1);
+        assert_eq!(report.summary.findings_by_severity.error, 1);
+        assert_eq!(report.summary.findings_by_rule.get("BELL005"), Some(&1));
+        assert!(!report.limits.is_empty());
+        assert_eq!(report.schema_version, SCHEMA_VERSION);
+    }
+}
