@@ -1,0 +1,56 @@
+//! Rule traits and the rule registry.
+//!
+//! Metadata is data (`RuleMeta`). Detection lives in the rule module and only
+//! reads the in-memory project. Rules never read the clock, the environment,
+//! the network or run processes.
+
+use crate::model::{Finding, RuleMeta};
+use crate::project::{Project, SourceFile};
+
+/// A rule that checks one parsed source file.
+pub trait Rule {
+    /// Static metadata for the rule.
+    fn meta(&self) -> RuleMeta;
+
+    /// Check one file and push any findings.
+    fn check_file(&self, file: &SourceFile, out: &mut Vec<Finding>);
+}
+
+/// A rule that checks the whole project.
+pub trait ProjectRule {
+    /// Static metadata for the rule.
+    fn meta(&self) -> RuleMeta;
+
+    /// Check the project and push any findings.
+    fn check_project(&self, project: &Project, out: &mut Vec<Finding>);
+}
+
+pub mod bell001_muxed_storage_key;
+pub mod bell002_plain_address_destination;
+pub mod bell005_sdk_cli_mismatch;
+
+/// The per-file rules, in a fixed order.
+pub fn file_rules() -> Vec<Box<dyn Rule>> {
+    Vec::new()
+}
+
+/// The project rules, in a fixed order.
+pub fn project_rules() -> Vec<Box<dyn ProjectRule>> {
+    Vec::new()
+}
+
+/// Metadata for every registered rule, sorted by rule id.
+pub fn all_rule_meta() -> Vec<RuleMeta> {
+    let mut metas: Vec<RuleMeta> = file_rules()
+        .iter()
+        .map(|rule| rule.meta())
+        .chain(project_rules().iter().map(|rule| rule.meta()))
+        .collect();
+    metas.sort_by_key(|meta| meta.id);
+    metas
+}
+
+/// Metadata for a registered rule id, if the rule is registered.
+pub fn rule_meta(id: &str) -> Option<RuleMeta> {
+    all_rule_meta().into_iter().find(|meta| meta.id == id)
+}

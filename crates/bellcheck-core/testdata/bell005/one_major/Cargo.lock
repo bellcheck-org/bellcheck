@@ -1,0 +1,13 @@
+# Sample lockfile for BELL005 tests: one soroban-sdk major version (30.x).
+# Not a real project lockfile.
+version = 4
+
+[[package]]
+name = "soroban-sdk"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "soroban-sdk-macros"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"

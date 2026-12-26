@@ -1,0 +1,24 @@
+# Sample lockfile for BELL005 tests: two soroban-sdk major versions (22.x and 30.x).
+# Models a workspace where an older dependency pins soroban-sdk 22 alongside 30.
+# Not a real project lockfile.
+version = 4
+
+[[package]]
+name = "soroban-sdk"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "soroban-sdk"
+version = "22.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "soroban-sdk-macros"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "soroban-sdk-macros"
+version = "22.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"

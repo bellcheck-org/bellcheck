@@ -1,0 +1,118 @@
+//! The scan engine: run registered rules over a loaded project and build a report.
+
+use std::collections::BTreeMap;
+
+use crate::model::{
+    Finding, ScanReport, Severity, SeverityCounts, Summary, Target, ToolInfo, KNOWN_LIMITS,
+    SCHEMA_VERSION,
+};
+use crate::project::Project;
+use crate::rules;
+
+/// Inputs to a scan that come from outside the rules. Tests pass fixed values.
+#[derive(Debug, Clone)]
+pub struct ScanOptions {
+    /// Tool version, taken from the CLI crate.
+    pub tool_version: String,
+    /// RFC 3339 timestamp supplied by the caller so results stay deterministic.
+    pub started_at: String,
+}
+
+/// Run every registered rule on `project` and build a sorted, deterministic report.
+pub fn scan(project: &Project, options: &ScanOptions) -> ScanReport {
+    let mut findings = Vec::new();
+    for rule in rules::file_rules() {
+        for file in &project.files {
+            rule.check_file(file, &mut findings);
+        }
+    }
+    for rule in rules::project_rules() {
+        rule.check_project(project, &mut findings);
+    }
+    sort_findings(&mut findings);
+    let summary = summarize(&findings, project.files.len());
+    ScanReport {
+        schema_version: SCHEMA_VERSION,
+        tool: ToolInfo {
+            name: "bellcheck".to_string(),
+            version: options.tool_version.clone(),
+        },
+        target: Target {
+            kind: "path".to_string(),
+            value: project.root.display().to_string(),
+        },
+        started_at: options.started_at.clone(),
+        findings,
+        summary,
+        notes: build_notes(project),
+        limits: KNOWN_LIMITS
+            .iter()
+            .map(|limit| (*limit).to_string())
+            .collect(),
+    }
+}
+
+/// Sort findings in place by file, line, column and rule id.
+pub fn sort_findings(findings: &mut [Finding]) {
+    findings.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
+}
+
+fn sort_key(finding: &Finding) -> (String, u32, u32, &str) {
+    match &finding.location {
+        Some(location) => (
+            location.file.to_string_lossy().replace('\\', "/"),
+            location.line,
+            location.column,
+            finding.rule_id.as_str(),
+        ),
+        None => (String::new(), 0, 0, finding.rule_id.as_str()),
+    }
+}
+
+fn summarize(findings: &[Finding], files_scanned: usize) -> Summary {
+    let mut by_severity = SeverityCounts::default();
+    let mut by_rule: BTreeMap<String, usize> = BTreeMap::new();
+    for finding in findings {
+        match finding.severity {
+            Severity::Error => by_severity.error += 1,
+            Severity::Warn => by_severity.warn += 1,
+            Severity::Info => by_severity.info += 1,
+        }
+        *by_rule.entry(finding.rule_id.clone()).or_insert(0) += 1;
+    }
+    Summary {
+        files_scanned,
+        findings_total: findings.len(),
+        findings_by_severity: by_severity,
+        findings_by_rule: by_rule,
+    }
+}
+
+/// Notes about checks that were skipped or inputs that were not usable.
+fn build_notes(project: &Project) -> Vec<String> {
+    let mut notes = Vec::new();
+    if !project.skipped_files.is_empty() {
+        notes.push(format!(
+            "{} source file(s) were skipped: {}",
+            project.skipped_files.len(),
+            project.skipped_files.join(", ")
+        ));
+    }
+    let sdk_versions = project
+        .lock
+        .as_ref()
+        .map(|lock| lock.soroban_sdk_versions.as_slice())
+        .unwrap_or(&[]);
+    if project.lock.is_none() {
+        notes.push(
+            "BELL005: no Cargo.lock found at or above the scanned path; soroban-sdk version checks were skipped."
+                .to_string(),
+        );
+    } else if !sdk_versions.is_empty() && project.stellar_cli_version.is_none() {
+        notes.push(
+            "BELL005: stellar-cli version not checked (not found on PATH and --stellar-cli not given)."
+                .to_string(),
+        );
+    }
+    notes
+}
