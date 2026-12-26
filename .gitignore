@@ -1,0 +1,16 @@
+# Rust build output
+/target/
+**/target/
+Cargo.lock.bak
+
+# Generated reports
+/out/
+
+# Local secrets and environment
+.env
+.env.*
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/

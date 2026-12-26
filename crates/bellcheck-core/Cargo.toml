@@ -1,0 +1,21 @@
+[package]
+name = "bellcheck-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core model, project loading and Protocol 28/30 migration rules for Bellcheck"
+
+[dependencies]
+syn.workspace = true
+proc-macro2.workspace = true
+serde.workspace = true
+cargo-lock.workspace = true
+semver.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

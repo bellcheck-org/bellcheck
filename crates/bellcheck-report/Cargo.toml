@@ -1,0 +1,17 @@
+[package]
+name = "bellcheck-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Text, JSON and SARIF 2.1.0 report writers for Bellcheck"
+
+[dependencies]
+bellcheck-core = { path = "../bellcheck-core" }
+serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true
