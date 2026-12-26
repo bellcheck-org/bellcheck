@@ -4,7 +4,7 @@ A migration checker for Soroban contracts on Stellar Protocol 28 (Adapter) and P
 
 Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and the new SDK and CLI build rules. It tells you before the contract ships.
 
-> **Status:** POC in progress for Stellar Hacks: Full Orbit (submission 29 December 2026). The workspace, scan engine, text/JSON/SARIF writers, CLI and the four fixture contracts are in place and build. The three rules (BELL001, BELL002, BELL005) are not implemented yet, so `make demo` fails its checks until they land. `docs/EVIDENCE.md` stays empty until the fixtures are deployed to testnet. Everything below describes the POC scope.
+> **Status:** POC in progress for Stellar Hacks: Full Orbit (submission 29 December 2026). All three POC rules (BELL001, BELL002, BELL005), the scan engine, text/JSON/SARIF output, the CLI and the four fixture contracts are in place. `make demo` passes its offline checks. The testnet run is not recorded yet: `docs/EVIDENCE.md` stays empty until the fixtures are deployed with `make demo-live`. Everything below describes the POC scope.
 
 ## Who it is for
 
