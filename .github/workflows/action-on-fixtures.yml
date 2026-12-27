@@ -1,0 +1,36 @@
+name: Action on fixtures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fixtures/**"
+      - ".github/workflows/action-on-fixtures.yml"
+  pull_request:
+    paths:
+      - "fixtures/**"
+      - ".github/workflows/action-on-fixtures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action-on-fixtures:
+    name: bellcheck-action on fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run bellcheck-action on the fixtures
+        uses: bellcheck-org/bellcheck-action@main
+        with:
+          path: fixtures
+          # The fixtures are broken on purpose (BELL001 and BELL002), so do not
+          # fail the job on their findings. The job proves that the action
+          # installs, scans and writes a SARIF report.
+          fail-on: never
+          stellar-cli-version: "30.0.1"
+          sarif-file: bellcheck-fixtures.sarif
+          upload-sarif: "false"
