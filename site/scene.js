@@ -1,7 +1,8 @@
+import "./tour.js";
 import * as T from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-const canvas=document.querySelector('canvas'), pause=document.querySelector('#motion');
+const canvas=document.querySelector('.stage canvas'), pause=document.querySelector('#motion');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function start(){
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});

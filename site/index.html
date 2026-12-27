@@ -32,11 +32,21 @@
 <section class="wrap block" id="features">
 <span class="eyebrow">Features</span>
 <h2>Migration checks for your workflow</h2>
-<div class="columns">
+<div id="tour" role="region" aria-label="Bellcheck workflows" aria-roledescription="carousel">
+<div class="showcase">
+<div class="visual"><canvas aria-hidden="true"></canvas><img alt="" src="workflow-0.png">
+<span class="plate">01 / SOURCE</span></div>
+<div class="steps">
 <article><svg viewBox="0 0 24 24"><path d="m3 6 6 6-6 6m9 0h9"/></svg><h3>Scan Rust locally</h3><p>Check source files and Cargo lockfiles offline. Bellcheck reads your code without running it.</p><a href="#start">Run a scan →</a></article>
 <article><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12l9-5m-9 5L3 7"/></svg><h3>Inspect deployed contracts</h3><p>Use a contract ID or a local Wasm file to find functions that may reject muxed addresses.</p><a href="https://github.com/bellcheck-org/bellcheck#how-to-run">Read the CLI guide ↗</a></article>
 <article><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 8v8m12-7q0 5-12 5"/></svg><h3>Review changes in GitHub</h3><p>Run Bellcheck on pull requests and send SARIF results to GitHub code scanning for review.</p><a href="https://github.com/bellcheck-org/bellcheck-action">Set up the Action ↗</a></article>
-</div></section>
+</div></div>
+<div class="controls" hidden>
+<button id="prev" aria-label="Previous workflow">←</button>
+<div class="selectors"><button>Source</button><button>Contract</button><button>GitHub</button></div>
+<button id="next" aria-label="Next workflow">→</button>
+<button id="cycle">Pause</button>
+</div></div></section>
 <section class="example" id="example"><div class="wrap block grid">
 <div><span class="eyebrow">How it works</span><h2>A deposit passes one test and fails the next.</h2>
 <p>A customer sends a deposit to a standard account. It works. Another uses a muxed contract address, which combines a contract with an ID. The same function rejects it.</p>
