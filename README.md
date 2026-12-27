@@ -62,7 +62,7 @@ Check a deployed contract over Stellar RPC (needs network; no keys):
 cargo run -p bellcheck-cli -- chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA
 ```
 
-`chain` reads the contract instance and code entries with `getLedgerEntries`, resolves an external executable reference through the owner's tag entry, decodes the `contractspecv0` section, and runs BELL002C on the function spec. `--rpc-url` changes the endpoint (default: public testnet RPC). It accepts the same `--format`, `--output` and `--fail-on` options.
+`chain` reads the contract instance and code entries with `getLedgerEntries`, resolves an external executable reference through the owner's tag entry (live-checked on testnet, EV-003 in [`docs/EVIDENCE.md`](docs/EVIDENCE.md)), decodes the `contractspecv0` section, and runs BELL002C on the function spec. `--rpc-url` changes the endpoint (default: public testnet RPC). It accepts the same `--format`, `--output` and `--fail-on` options.
 
 No network? Check a local Wasm file, and add source lines from a local source tree:
 

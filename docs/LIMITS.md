@@ -8,9 +8,9 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - No cost or resource analysis.
 - No authorization-tree review, upgrade gating or fleet upgrade tools.
 - No auto-fix, no AI analysis, no formal verification.
-- It never builds or runs the code it scans, and it makes no network calls.
+- Scan mode never builds or runs the code it scans, and makes no network calls. Chain mode makes read-only `getLedgerEntries` calls to the RPC endpoint.
 - No HTML report yet.
-- A Stellar Asset Contract has a fixed, network-defined interface and no Wasm spec, so `chain` stops with an error message for it. Wasm contracts and external executable references are checked.
+- A Stellar Asset Contract has a fixed, network-defined interface and no Wasm spec, so `chain` stops with an error message for it. Wasm contracts and external executable references are checked. External executable reference resolution was checked live on testnet on 27 December 2026 (EV-003 in `docs/EVIDENCE.md`).
 
 ## Rule limits
 
@@ -49,7 +49,8 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 - Reads only the function spec from the deployed Wasm. Helper functions, private functions and code that is not exported in the spec are not checked.
 - Needs network access to a Stellar RPC endpoint. It is the only command that makes network calls. It sends no keys and changes nothing.
-- Reads a deployed Wasm contract or an external executable reference (it follows the owner contract's persistent tag entry to the Wasm hash). A Stellar Asset Contract has no Wasm spec, so the command stops with an error message.
+- Reads a deployed Wasm contract or an external executable reference. For an external reference it follows the owner contract's persistent `ExecutableTag` entry to the Wasm hash. Checked on testnet on 27 December 2026 (EV-003): `bellcheck chain` resolved a child contract's `ExternalRef` through the owner contract to the Wasm hash, then reported BELL002C from that Wasm's spec. A Stellar Asset Contract has no Wasm spec, so the command stops with an error message.
+- Follows one external reference only. The owner must be a contract address, and the entry must be a persistent `ExecutableTag` value holding a 32-byte Wasm hash. A missing or malformed entry stops the command with an error. It does not show which Wasm hash the reference pointed at before an update.
 - `--wasm <FILE>` checks a local Wasm file with no network access. It reads the same `contractspecv0` section.
 - The spec keeps the input names and types from the source, so the same name-based limits as BELL002 apply. It does not prove that the deployed Wasm matches the repository source.
 - Findings have no file location unless `--source <PATH>` is given. With `--source`, the rule matches the function and parameter name to the local source and adds a file and line. A function or parameter that does not match the source by name keeps no location.
@@ -144,4 +145,4 @@ None of the three repos had a `__check_auth` that handles contract creation and 
 7. BELL002 now reads trait-impl contract functions without `pub`, which added 3 real warnings in `stellar-contracts` and 2 in `blend-contracts`.
 8. BELL004 returned 0 on these three repos. That is a fair result (they use SDK 30), not proof that old custom accounts are safe. BELL002C was checked against the two deployed BELL002 fixtures, not against these repos.
 9. BELL003 returned 3 review prompts, all benign. A rule on `id()` reads cannot separate events from account logic, so treat it as a checklist item with low confidence. The event struct field is skipped; `id()` passed to a helper call is not.
-10. BELL002C works offline with `--wasm <FILE>` and can add source lines with `--source <PATH>`. External executable references are resolved because they point to a Wasm contract. A Stellar Asset Contract has no Wasm spec and is not checked.
+10. BELL002C works offline with `--wasm <FILE>` and can add source lines with `--source <PATH>`. External executable references are resolved because they point to a Wasm contract. EV-003 on testnet confirms this: a child deployed from an `ExternalRef` resolved to owner `CDGIXOYF...`, Wasm hash `9034971c...`, and the BELL002C warning at source line 18. A Stellar Asset Contract has no Wasm spec and is not checked.
