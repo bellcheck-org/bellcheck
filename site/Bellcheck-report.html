@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Bellcheck | Migration report</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f3;color:#19221e;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.wrap,main{width:min(1080px,91%);margin:auto;position:relative}
+header{background:#14251f;color:white;overflow:hidden;padding:25px 0 96px}
+.orbit{position:absolute;width:42%;right:-6%;top:28px;pointer-events:none}
+nav,.heading,nav div,.target,label span{display:flex;align-items:center;gap:10px}
+nav,.heading{justify-content:space-between}
+nav{border-bottom:1px solid #ffffff25;padding-bottom:20px;position:relative}
+nav div{font-size:21px;font-weight:650;letter-spacing:-.7px}
+time,small,code,.rule{font:12px/1.55 ui-monospace,Menlo,monospace;letter-spacing:0}
+time,small,.target{color:#c2d1c7}
+small{font-size:11px;border:1px solid #ffffff40;border-radius:5px;padding:1px 6px}
+h1{font-size:clamp(32px,4vw,46px);line-height:1.1;letter-spacing:-.05em;margin:34px 0 15px}
+.target{font-size:13px;align-items:baseline;max-width:68%}
+.target span{flex:none}
+.target code{color:#eff7f1}
+main{margin-top:-59px;padding-bottom:44px}
+fieldset,article{background:white;border:1px solid #dfe4df;border-radius:15px;box-shadow:0 3px 5px #1c372006}
+fieldset{display:grid;grid-template-columns:repeat(4,1fr);padding:7px;gap:5px;margin:0;min-width:0}
+label{cursor:pointer;position:relative}
+legend,input{position:absolute;opacity:0;width:1px;height:1px}
+fieldset label{padding:15px 22px;border-radius:10px;font-size:14px;color:#48564d;font-weight:550}
+fieldset label:hover,.row:hover{background:#f6f9f5}
+label:has(:focus-visible){outline:3px solid #4782d3;outline-offset:-3px}
+fieldset label:has(:checked){background:#eaf5de;color:#223e1a;box-shadow:inset 0 0 0 1px #c3dda7}
+fieldset label:has(:disabled){cursor:default;color:#657168}
+strong{display:block;font-size:34px;line-height:1.2;letter-spacing:-1px;margin-top:5px}
+.error{--tone:#ab2c2c;--wash:#ffebea;--dot:#ed5e59}
+.warn{--tone:#8b4e03;--wash:#fff2d9;--dot:#e79921}
+.info{--tone:#225888;--wash:#e6f2ff;--dot:#598cd6}
+fieldset i{background:var(--dot,#42742a);height:9px;width:9px;border-radius:50%}
+.heading{margin:33px 0 15px;color:#5a695f;font-size:13px}
+h2{font-size:22px;letter-spacing:-.7px;margin:0;color:#18251e}
+article{margin-bottom:12px;overflow:hidden}
+.row{display:grid;align-items:center;grid-template-columns:65px 74px 1fr auto 14px;gap:14px;padding:21px 24px}
+.badge{color:var(--tone);background:var(--wash);justify-content:center;border-radius:6px;font-weight:650;font-size:12px;text-transform:capitalize;padding:3px 7px}
+.rule{font-weight:bold}
+.description{display:block;min-width:0}
+.description b{font-size:16px;letter-spacing:-.3px}
+.description code{display:block;color:#596860;margin-top:4px}
+.confidence{color:#55655b;font-size:13px}
+.confidence:first-letter{text-transform:uppercase}
+.row i{width:8px;height:8px;border:solid #55655b;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 0 4px 3px}
+.row:has(:checked) i{transform:rotate(225deg);margin-bottom:-4px}
+.row:has(input:not(:checked))+.body{display:none}
+.body{padding:0 24px 22px 191px;color:#394940}
+p{margin:0;border-top:1px solid #e7ebe6;padding-top:16px}
+.body code,li code{background:#edf1ee;color:#25362e;border-radius:4px;padding:2px 4px;font-size:13px}
+aside{margin:16px 0 12px;background:#f1f8ed;border-left:3px solid #7da951;padding:12px 16px;border-radius:0 8px 8px 0;color:#25462c;font-size:14px}
+aside b{display:block;margin-bottom:3px}
+a{display:inline-block;margin-right:20px;color:#296348;text-underline-offset:3px;font-size:13px;font-weight:550}
+.empty{padding:26px}
+footer{margin-top:32px;padding-top:4px;border-top:1px solid #d8ded8;font-size:14px;color:#516057}
+footer h2{font-size:17px;margin-top:18px}
+ul{padding-left:19px;margin:8px 0}li{margin:5px 0}
+@media(max-width:850px){
+.orbit{display:none}.target{max-width:none}
+.row{grid-template-columns:auto auto 1fr 14px;gap:10px;padding:17px}
+.description{grid-column:1/-1;grid-row:2}
+.body{padding:0 17px 19px}
+fieldset label{padding:12px}
+}
+@media(max-width:620px){
+fieldset{grid-template-columns:1fr 1fr}strong{font-size:26px}
+.target{display:block}.target code{display:block;margin-top:3px}time{width:100%}nav{flex-wrap:wrap}time{font-size:11px}h1{margin-top:24px}
+.confidence{font-size:12px}.heading{margin-top:23px}
+}
+@media screen{
+fieldset:has(#error:checked)~article:not(.error),
+fieldset:has(#warn:checked)~article:not(.warn),
+fieldset:has(#info:checked)~article:not(.info){display:none}
+}
+@media print{
+header,nav div,small,time,.target,.target code{background:white;color:black}
+header{padding:0 0 20px}main{margin-top:0}.orbit,.row i{display:none}
+article,.body{display:block!important;overflow:visible;box-shadow:none;break-inside:avoid}
+.body{padding-left:20px}fieldset label:has(:checked){background:white;box-shadow:none}
+}
+</style></head><body><header><div class="wrap">
+<svg class="orbit" aria-hidden="true" viewBox="0 0 460 220" fill="none" stroke="#bef879">
+<g transform="translate(240 125) rotate(-24)" stroke-width=".8">
+<ellipse rx="220" ry="61" opacity=".26"/><ellipse rx="200" ry="62" opacity=".4"/>
+<ellipse rx="180" ry="63" opacity=".55"/><ellipse rx="160" ry="64" opacity=".7"/>
+<ellipse rx="140" ry="65" opacity=".85"/><ellipse rx="120" ry="66"/>
+<circle cx="160" r="5" fill="#ceff85"/><circle cx="-120" r="3" fill="#ceff85"/>
+</g></svg>
+<nav><div><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+<rect width="32" height="32" rx="9" fill="#c2fb77"/>
+<path d="M6 22Q9 19 9 14a7 7 0 0 1 14 0q0 5 3 8ZM14 25q2 2 4 0M16 5v2" fill="none" stroke="#152219" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="m13 15 2 2 4-5" fill="none" stroke="#152219" stroke-width="2"/>
+</svg>Bellcheck
+<small>v0.1.0</small></div><time>2026-12-27 22:56:03 UTC</time></nav><h1>Migration report</h1><div class=target><span>Target</span> <code>fixtures</code></div></div></header><main><fieldset><legend>Filter findings by severity</legend><label class=all><input type=radio name=severity id=all checked><span><i></i>All findings</span><strong>3</strong></label><label class=error><input type=radio name=severity id=error ><span><i></i>Errors</span><strong>2</strong></label><label class=warn><input type=radio name=severity id=warn ><span><i></i>Warnings</span><strong>1</strong></label><label class=info><input type=radio name=severity id=info disabled><span><i></i>Info</span><strong>0</strong></label></fieldset><div class=heading><h2>Findings</h2><span>Files scanned · 5</span></div><article class="error"><label class=row><input type=checkbox checked aria-label="Show details for BELL001 finding 1"><span class=badge>error</span><span class=rule>BELL001</span><span class=description><b>MuxedAddress used as a storage key</b><code>contracts/bell001_broken/src/lib.rs:18:40</code></span><span class=confidence>high confidence</span><i></i></label><div class=body><p>Storage key mentions <code>to</code>, which is a <code>MuxedAddress</code>. The host traps when a muxed contract address (<code>W...</code>) is in a storage key. Store under <code>to.address()</code> and publish <code>to.id()</code> in events.</p><aside><b>Suggested fix</b><div>Key storage by to.address() (the G... or C... address) and publish to.id() in events.</div></aside><a rel="noreferrer" href="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide" title="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide">Upgrade guide ↗</a><a rel="noreferrer" href="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md" title="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md">Protocol proposal ↗</a><a rel="noreferrer" href="https://github.com/stellar/rs-soroban-sdk/releases/tag/v30.0.0" title="https://github.com/stellar/rs-soroban-sdk/releases/tag/v30.0.0">SDK release ↗</a></div></article><article class="error"><label class=row><input type=checkbox  aria-label="Show details for BELL001 finding 2"><span class=badge>error</span><span class=rule>BELL001</span><span class=description><b>MuxedAddress used as a storage key</b><code>contracts/bell001_broken/src/lib.rs:23:40</code></span><span class=confidence>high confidence</span><i></i></label><div class=body><p>Storage key mentions <code>to</code>, which is a <code>MuxedAddress</code>. The host traps when a muxed contract address (<code>W...</code>) is in a storage key. Store under <code>to.address()</code> and publish <code>to.id()</code> in events.</p><aside><b>Suggested fix</b><div>Key storage by to.address() (the G... or C... address) and publish to.id() in events.</div></aside><a rel="noreferrer" href="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide" title="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide">Upgrade guide ↗</a><a rel="noreferrer" href="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md" title="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md">Protocol proposal ↗</a><a rel="noreferrer" href="https://github.com/stellar/rs-soroban-sdk/releases/tag/v30.0.0" title="https://github.com/stellar/rs-soroban-sdk/releases/tag/v30.0.0">SDK release ↗</a></div></article><article class="warn"><label class=row><input type=checkbox  aria-label="Show details for BELL002 finding 3"><span class=badge>warn</span><span class=rule>BELL002</span><span class=description><b>Destination taken as a plain Address rejects muxed addresses</b><code>contracts/bell002_broken/src/lib.rs:18:30</code></span><span class=confidence>medium confidence</span><i></i></label><div class=body><p>Review prompt (compatibility, not a bug): <code>deposit</code> takes <code>to</code> as a plain <code>Address</code>, so the host rejects <code>W</code> (muxed contract) and <code>M</code> (muxed account) addresses. Check by hand whether this parameter should accept muxed addresses; if yes, take <code>MuxedAddress</code> instead.</p><aside><b>Suggested fix</b><div>If customers should be able to use muxed addresses, take MuxedAddress instead, use to.address() for the address that holds the balance or authorizes, and publish to.id() in events. If the contract never wants muxed addresses, no change is needed.</div></aside><a rel="noreferrer" href="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide" title="https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide">Upgrade guide ↗</a><a rel="noreferrer" href="https://stellar.org/blog/developers/soroban-rust-sdk-v30" title="https://stellar.org/blog/developers/soroban-rust-sdk-v30">SDK guide ↗</a></div></article><footer><h2>Scan limits</h2><ul><li>In scan mode, Bellcheck reads Rust source and Cargo.lock only. JavaScript, Go and Python clients are not scanned.</li><li>Macros are not expanded. Code generated by macros is not analyzed.</li><li>BELL002, BELL002C and BELL003 work from syntax, names and types, and are review prompts, not proof of a bug.</li><li>Scanned code is never built or run.</li></ul></footer></main></body></html>

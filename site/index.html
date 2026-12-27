@@ -1,0 +1,39 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Bellcheck · Soroban migration checker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10241e;color:#f6faf3;font:16px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}main,nav,.features{width:min(1150px,88%);margin:auto}nav,.brand,.buttons,.bar{display:flex;align-items:center;gap:14px}nav{padding:24px 0;border-bottom:1px solid #ffffff25;gap:30px;font-size:14px}.brand{margin-right:auto;font-size:23px;font-weight:650;letter-spacing:-1px;gap:10px}a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}main{display:grid;grid-template-columns:1.12fr 1fr;gap:6%;align-items:center;padding:clamp(78px,9vw,138px) 0;position:relative}h1{font-size:clamp(44px,5.4vw,78px);line-height:1.02;letter-spacing:-.065em;margin:22px 0}em{font-style:normal;color:#c0fb82}p{color:#b9cbc3;font-size:18px;max-width:455px;line-height:1.6}small,.bar,pre,.num{font:13px/1.65 Menlo,monospace}small{color:#c0fb82;letter-spacing:1.4px;font-size:11px}.buttons{margin-top:34px;flex-wrap:wrap}.buttons a{border:1px solid #557068;border-radius:9px;padding:13px 20px;font-weight:600;font-size:15px}.buttons a:first-child{background:#c0fb82;color:#14281f;border-color:#c0fb82}.art{position:relative;min-width:0}.orbit{position:absolute;inset:-42% -8%;width:116%;height:184%}.terminal{position:relative;background:#091813;border:1px solid #50675a;border-radius:16px;box-shadow:0 28px 55px #04100c77;overflow:hidden}.bar{background:#1b312a;padding:15px 20px;font-size:12px;color:#b5c6bc}.bar i{background:#6d887a;height:9px;width:9px;border-radius:50%;box-shadow:16px 0 #6d887a,32px 0 #6d887a;margin-right:32px}pre{margin:0;padding:27px;white-space:pre-wrap;overflow-wrap:anywhere;color:#b3c9be}pre b{color:white;font-weight:500}.red{color:#ff988b}.gold{color:#ffce76}.light{background:#f4f6ef;color:#14291f}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:6%;padding:50px 0}.features p{color:#516158;font-size:16px;margin:0}.num{color:#53705e}h2{margin:10px 0 6px;letter-spacing:-.9px}
+@media(max-width:860px){main,.features{grid-template-columns:1fr;gap:42px}main{padding:60px 0}.orbit{height:124%;top:-12%}nav{gap:16px}nav a:nth-child(2){display:none}pre{font-size:12px;padding:18px}.buttons a{padding:12px}.features{gap:26px}}
+
+main{padding:55px 0;grid-template-columns:1.08fr 1fr;gap:2%}
+.stage{position:relative;aspect-ratio:1;background:radial-gradient(ellipse,#335c42aa,transparent 68%)}
+.stage canvas,.stage img{position:absolute;width:100%;height:100%;inset:0}
+.stage img{object-fit:contain}.loaded img{display:none}
+.loaded button{display:block;position:absolute;bottom:0;right:5%;background:none;border:0;color:#b2cdbf;cursor:pointer;font:13px system-ui;padding:9px}
+section{width:min(1150px,88%);margin:auto;display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center;padding:80px 0}
+section h2{font-size:36px;letter-spacing:-1.6px}section a{color:#c0fb82}
+a,button,.features>div{transition:transform .24s,background-color .24s,color .24s}
+.buttons a:hover{transform:translateY(-4px);text-decoration:none;background:#274638}
+.buttons a:first-child:hover{background:#daffad}
+.features>div:hover{transform:translateY(-5px)}
+nav a:hover,.loaded button:hover{color:#c0fb82}
+@keyframes rise{from{transform:translateY(18px);opacity:0}to{transform:none;opacity:1}}
+main>div:first-child>*{animation:rise .65s backwards}
+main h1{animation-delay:.09s!important}main p{animation-delay:.18s!important}.buttons{animation-delay:.26s!important}
+@media(max-width:860px){main,section{grid-template-columns:1fr;gap:20px}.stage{width:min(100%,500px);margin:auto}main{padding:45px 0 25px}section{padding:50px 0}.terminal{min-width:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;transform:none!important}}
+</style><nav><a class=brand href="./index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+<rect width="32" height="32" rx="9" fill="#c2fb77"/>
+<path d="M6 22Q9 19 9 14a7 7 0 0 1 14 0q0 5 3 8ZM14 25q2 2 4 0M16 5v2" fill="none" stroke="#152219" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="m13 15 2 2 4-5" fill="none" stroke="#152219" stroke-width="2"/>
+</svg>Bellcheck</a><a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/RULES.md">Rules</a><a href="https://github.com/bellcheck-org/bellcheck">GitHub ↗</a></nav>
+<main><div><small>● &nbsp; STELLAR · PROTOCOLS 28 &amp; 30</small><h1>Catch migration<br>issues <em>before<br>you deploy.</em></h1><p>Scan Soroban contracts for address, authorization and SDK compatibility issues. See where each issue occurs and how to fix it.</p><div class=buttons><a href="Bellcheck-report.html">Explore sample report →</a><a href="https://github.com/bellcheck-org/bellcheck#how-to-run">Get started ↗</a></div></div>
+<div class=stage><img alt="" src="bell.png"><canvas aria-label="Chrome Bellcheck bell with a lime checkmark"></canvas><button hidden id=motion>Pause motion</button></div></main>
+<div class=light><div class=features><div><div class=num>01 / SOURCE</div><h2>Scan locally</h2><p>Check Rust source and Cargo lockfiles offline without running the contract.</p></div><div><div class=num>02 / CONTRACT</div><h2>Inspect deployed Wasm</h2><p>Review destination types from a contract ID or a local Wasm file.</p></div><div><div class=num>03 / REVIEW</div><h2>Share the findings</h2><p>Open an HTML report or send SARIF results to GitHub code scanning.</p></div></div></div><section><div><small>SEE IT IN ACTION</small><h2>From code to findings.</h2><p>Review the broken fixtures, then explore suggested fixes in the sample report.</p><a href="Bellcheck-report.html">Explore sample report ↗</a></div><div class=terminal><div class=bar><i></i>bellcheck &nbsp; / &nbsp; example scan</div><pre><em>$</em> <b>bellcheck scan fixtures</b>
+
+<span class=red>× BELL001</span>   <b>MuxedAddress in storage key</b>
+  bell001_broken/src/lib.rs:18:40
+  bell001_broken/src/lib.rs:23:40
+
+<span class=gold>△ BELL002</span>   <b>Plain Address destination</b>
+  bell002_broken/src/lib.rs:18:30
+
+<em>5 files scanned</em>   <span class=red>2 errors</span>   <span class=gold>1 warning</span></pre></div></section><script src="bell.js"></script></body></html>
