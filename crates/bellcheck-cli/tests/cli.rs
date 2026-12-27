@@ -2,6 +2,10 @@
 
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
+use stellar_xdr::{
+    Limits, ScSpecEntry, ScSpecFunctionInputV0, ScSpecFunctionV0, ScSpecTypeDef, StringM, VecM,
+    WriteXdr,
+};
 
 #[test]
 fn help_lists_the_scan_command() {
@@ -88,4 +92,92 @@ fn chain_with_missing_wasm_file_is_a_usage_error() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("could not read"));
+}
+
+#[test]
+fn chain_rejects_contract_id_and_wasm_together() {
+    cargo_bin_cmd!("bellcheck")
+        .args(["chain", "not-a-contract", "--wasm", "vault.wasm"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("not both"));
+}
+
+fn wasm_with_spec() -> Vec<u8> {
+    let input = |name: &str, type_: ScSpecTypeDef| ScSpecFunctionInputV0 {
+        doc: StringM::default(),
+        name: name.as_bytes().to_vec().try_into().expect("input name"),
+        type_,
+    };
+    let function = |name: &str, inputs: Vec<ScSpecFunctionInputV0>| {
+        ScSpecEntry::FunctionV0(ScSpecFunctionV0 {
+            doc: StringM::default(),
+            name: name.as_bytes().to_vec().try_into().expect("function name"),
+            inputs: inputs.try_into().expect("inputs"),
+            outputs: VecM::default(),
+        })
+    };
+    let entries = [
+        function(
+            "deposit",
+            vec![
+                input("to", ScSpecTypeDef::Address),
+                input("amount", ScSpecTypeDef::I128),
+            ],
+        ),
+        function("amount", vec![input("to", ScSpecTypeDef::Address)]),
+    ];
+    let mut spec = Vec::new();
+    for entry in entries {
+        spec.extend(entry.to_xdr(Limits::none()).expect("encode spec"));
+    }
+    let name = b"contractspecv0";
+    let mut section = vec![name.len() as u8];
+    section.extend_from_slice(name);
+    section.extend_from_slice(&spec);
+    let mut len = Vec::new();
+    let mut n = section.len() as u32;
+    loop {
+        let mut byte = (n & 0x7f) as u8;
+        n >>= 7;
+        if n != 0 {
+            byte |= 0x80;
+        }
+        len.push(byte);
+        if n == 0 {
+            break;
+        }
+    }
+    let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+    wasm.push(0);
+    wasm.extend_from_slice(&len);
+    wasm.extend_from_slice(&section);
+    wasm
+}
+
+#[test]
+fn chain_wasm_checks_offline_and_adds_source_lines() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let wasm_path = dir.path().join("vault.wasm");
+    std::fs::write(&wasm_path, wasm_with_spec()).expect("write wasm");
+    let src_dir = dir.path().join("src");
+    std::fs::create_dir_all(&src_dir).expect("create src dir");
+    std::fs::write(
+        src_dir.join("lib.rs"),
+        "use soroban_sdk::{contractimpl, Address, Env};\n#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n}\n",
+    )
+    .expect("write source");
+    cargo_bin_cmd!("bellcheck")
+        .arg("chain")
+        .arg("--wasm")
+        .arg(&wasm_path)
+        .arg("--source")
+        .arg(dir.path())
+        .args(["--rpc-url", "http://127.0.0.1:1", "--fail-on", "warn"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("BELL002C"))
+        .stdout(predicate::str::contains("src/lib.rs"))
+        .stdout(predicate::str::contains("line 4"))
+        .stdout(predicate::str::contains("Executable: local Wasm file"));
 }

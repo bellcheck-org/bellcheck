@@ -59,6 +59,9 @@ impl Rule for Bell003MuxedIdAssumesAccount {
         for item in &file.ast.items {
             match item {
                 Item::Fn(function) => {
+                    if attr_is_cfg_test(&function.attrs) {
+                        continue;
+                    }
                     collect_hits(&function.sig, &function.block, &aliases, &mut hits);
                 }
                 Item::Impl(item_impl) => {
@@ -96,7 +99,6 @@ fn collect_hits(
     let mut visitor = IdVisitor {
         aliases,
         tracked: HashSet::new(),
-        struct_depth: 0,
         hits,
     };
     for (name, ty, _span) in typed_params(signature) {
@@ -110,7 +112,6 @@ fn collect_hits(
 struct IdVisitor<'a> {
     aliases: &'a HashMap<String, String>,
     tracked: HashSet<String>,
-    struct_depth: usize,
     hits: &'a mut Vec<(proc_macro2::Span, String)>,
 }
 
@@ -134,23 +135,38 @@ impl<'ast> Visit<'ast> for IdVisitor<'_> {
     }
 
     fn visit_expr_struct(&mut self, expr: &'ast syn::ExprStruct) {
-        self.struct_depth += 1;
         for field in &expr.fields {
-            self.visit_expr(&field.expr);
+            if !is_direct_id_call(&field.expr, &self.tracked) {
+                self.visit_expr(&field.expr);
+            }
         }
         if let Some(rest) = &expr.rest {
             self.visit_expr(rest);
         }
-        self.struct_depth -= 1;
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if self.struct_depth == 0 && call.method == "id" && call.args.is_empty() {
-            if let Some(name) = tracked_name(&call.receiver, &self.tracked) {
-                self.hits.push((call.span(), name));
-            }
+        if let Some(name) = tracked_id_receiver(call, &self.tracked) {
+            self.hits.push((call.span(), name));
         }
         visit::visit_expr_method_call(self, call);
+    }
+}
+
+fn tracked_id_receiver(call: &syn::ExprMethodCall, tracked: &HashSet<String>) -> Option<String> {
+    if call.method == "id" && call.args.is_empty() {
+        tracked_name(&call.receiver, tracked)
+    } else {
+        None
+    }
+}
+
+fn is_direct_id_call(expr: &Expr, tracked: &HashSet<String>) -> bool {
+    match expr {
+        Expr::MethodCall(call) => tracked_id_receiver(call, tracked).is_some(),
+        Expr::Paren(paren) => is_direct_id_call(&paren.expr, tracked),
+        Expr::Group(group) => is_direct_id_call(&group.expr, tracked),
+        _ => false,
     }
 }
 
@@ -284,6 +300,42 @@ impl Vault {
         let mut out = Vec::new();
         Bell003MuxedIdAssumesAccount.check_file(&file, &mut out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn skips_cfg_test_functions_and_impls() {
+        let findings = check(
+            r#"
+#[cfg(test)]
+fn helper(to: MuxedAddress) {
+    let id = to.id();
+}
+
+#[cfg(test)]
+impl Vault {
+    pub fn deposit(env: Env, to: MuxedAddress) {
+        let id = to.id();
+    }
+}
+"#,
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn flags_id_nested_in_a_call_inside_a_struct_field() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {
+        let event = Deposit { to_muxed_id: wrap(to.id()), amount };
+    }
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`to.id()`"));
     }
 
     #[test]

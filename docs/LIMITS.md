@@ -32,11 +32,11 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ### BELL003 muxed-id-assumes-account
 
-- This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`). An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy).
-- Skipping all struct field values also skips an `.id()` stored inside a struct that is not an event, such as a stored balance record. That use gets no prompt.
+- This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`). An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. An `.id()` nested inside a call in a struct field is also flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy).
+- Skipping direct struct field values also skips an `.id()` stored directly inside a struct that is not an event, such as a stored balance record. That use gets no prompt.
 - Tracking is per function and by variable name, like BELL001. A `MuxedAddress` stored in a struct field, returned from a helper, or passed through a function call is not tracked.
 - It cannot tell whether the code assumes the base is an account. It can only point at the `id()` read for a human check.
-- Test files and `#[cfg(test)]` impl blocks are skipped.
+- Test files, `#[cfg(test)]` functions and `#[cfg(test)]` impl blocks are skipped.
 
 ### BELL004 custom-account-external-ref
 
@@ -47,11 +47,11 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ### BELL002C chain-plain-address-destination (chain mode)
 
-- Reads only the function spec from the deployed Wasm. Helper functions, private functions and code that is not exported in the spec are not checked.
-- Needs network access to a Stellar RPC endpoint. It is the only command that makes network calls. It sends no keys and changes nothing.
+- Reads only the function spec from the deployed contract or local Wasm file. Helper functions, private functions and code that is not exported in the spec are not checked.
+- Needs network access to a Stellar RPC endpoint for a contract ID. It sends no keys and changes nothing. `--wasm` reads a local file and makes no network call.
 - Reads a deployed Wasm contract or an external executable reference. For an external reference it follows the owner contract's persistent `ExecutableTag` entry to the Wasm hash. Checked on testnet on 27 December 2026 (EV-003): `bellcheck chain` resolved a child contract's `ExternalRef` through the owner contract to the Wasm hash, then reported BELL002C from that Wasm's spec. A Stellar Asset Contract has no Wasm spec, so the command stops with an error message.
 - Follows one external reference only. The owner must be a contract address, and the entry must be a persistent `ExecutableTag` value holding a 32-byte Wasm hash. A missing or malformed entry stops the command with an error. It does not show which Wasm hash the reference pointed at before an update.
-- `--wasm <FILE>` checks a local Wasm file with no network access. It reads the same `contractspecv0` section.
+- `--wasm <FILE>` checks a local Wasm file with no network access. It reads the same `contractspecv0` section and cannot be used together with a contract ID.
 - The spec keeps the input names and types from the source, so the same name-based limits as BELL002 apply. It does not prove that the deployed Wasm matches the repository source.
 - Findings have no file location unless `--source <PATH>` is given. With `--source`, the rule matches the function and parameter name to the local source and adds a file and line. A function or parameter that does not match the source by name keeps no location.
 

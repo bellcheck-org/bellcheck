@@ -7,7 +7,6 @@
 
 use std::io::Cursor;
 
-use base64::Engine as _;
 use serde_json::{json, Value};
 use stellar_strkey::Contract;
 use stellar_xdr::{
@@ -147,97 +146,100 @@ impl RpcClient {
 
     /// Read the contract instance entry and the Wasm code entry for `contract_id`.
     pub fn fetch_contract(&self, contract_id: &str) -> Result<FetchedContract, Error> {
-        let contract: Contract =
-            contract_id
-                .parse()
-                .map_err(
-                    |err: stellar_strkey::DecodeError| Error::InvalidContractId {
-                        message: err.to_string(),
-                    },
-                )?;
-        let key = LedgerKey::ContractData(LedgerKeyContractData {
-            contract: ScAddress::Contract(ContractId(Hash(contract.0))),
-            key: ScVal::LedgerKeyContractInstance,
-            durability: ContractDataDurability::Persistent,
+        fetch_contract_with(contract_id, |key| self.get_ledger_entry(key))
+    }
+}
+
+fn fetch_contract_with<F>(contract_id: &str, get_entry: F) -> Result<FetchedContract, Error>
+where
+    F: Fn(LedgerKey) -> Result<Option<LedgerEntryData>, Error>,
+{
+    let contract: Contract = contract_id
+        .parse()
+        .map_err(
+            |err: stellar_strkey::DecodeError| Error::InvalidContractId {
+                message: err.to_string(),
+            },
+        )?;
+    let key = LedgerKey::ContractData(LedgerKeyContractData {
+        contract: ScAddress::Contract(ContractId(Hash(contract.0))),
+        key: ScVal::LedgerKeyContractInstance,
+        durability: ContractDataDurability::Persistent,
+    });
+    let entry = get_entry(key)?.ok_or_else(|| Error::NotFound {
+        contract_id: contract_id.to_string(),
+    })?;
+    let LedgerEntryData::ContractData(data) = entry else {
+        return Err(Error::Rpc {
+            message: "instance entry is not contract data".to_string(),
         });
-        let entry = self.get_ledger_entry(key)?.ok_or_else(|| Error::NotFound {
-            contract_id: contract_id.to_string(),
-        })?;
-        let LedgerEntryData::ContractData(data) = entry else {
-            return Err(Error::Rpc {
-                message: "instance entry is not contract data".to_string(),
+    };
+    let ScVal::ContractInstance(ScContractInstance { executable, .. }) = data.val else {
+        return Err(Error::Rpc {
+            message: "contract data value is not a contract instance".to_string(),
+        });
+    };
+    let (hash, executable_kind) = match executable {
+        ContractExecutable::Wasm(hash) => (hash, "Wasm".to_string()),
+        ContractExecutable::StellarAsset => {
+            return Err(Error::UnsupportedExecutable {
+                contract_id: contract_id.to_string(),
+                executable: "the built-in Stellar Asset Contract".to_string(),
             });
-        };
-        let ScVal::ContractInstance(ScContractInstance { executable, .. }) = data.val else {
-            return Err(Error::Rpc {
-                message: "contract data value is not a contract instance".to_string(),
-            });
-        };
-        let (hash, executable_kind) = match executable {
-            ContractExecutable::Wasm(hash) => (hash, "Wasm".to_string()),
-            ContractExecutable::StellarAsset => {
+        }
+        ContractExecutable::ExternalRef(reference) => {
+            let ScAddress::Contract(ContractId(Hash(owner))) = &reference.executable_owner else {
                 return Err(Error::UnsupportedExecutable {
                     contract_id: contract_id.to_string(),
-                    executable: "the built-in Stellar Asset Contract".to_string(),
+                    executable: "an external executable reference owned by a non-contract address"
+                        .to_string(),
                 });
-            }
-            ContractExecutable::ExternalRef(reference) => {
-                let ScAddress::Contract(ContractId(Hash(owner))) = &reference.executable_owner
-                else {
-                    return Err(Error::UnsupportedExecutable {
-                        contract_id: contract_id.to_string(),
-                        executable:
-                            "an external executable reference owned by a non-contract address"
-                                .to_string(),
-                    });
-                };
-                let tag_key = LedgerKey::ContractData(LedgerKeyContractData {
-                    contract: reference.executable_owner.clone(),
-                    key: ScVal::ExecutableTag(reference.tag.clone()),
-                    durability: ContractDataDurability::Persistent,
-                });
-                let tag_entry = self.get_ledger_entry(tag_key)?.ok_or_else(|| Error::Rpc {
-                    message: "external executable reference entry not found".to_string(),
-                })?;
-                let LedgerEntryData::ContractData(tag_data) = tag_entry else {
-                    return Err(Error::Rpc {
-                        message: "reference entry is not contract data".to_string(),
-                    });
-                };
-                let ScVal::Bytes(bytes) = tag_data.val else {
-                    return Err(Error::Rpc {
-                        message: "reference entry does not hold a Wasm hash".to_string(),
-                    });
-                };
-                let bytes = bytes.to_vec();
-                let Ok(hash_bytes) = <[u8; 32]>::try_from(bytes.as_slice()) else {
-                    return Err(Error::Rpc {
-                        message: "reference entry does not hold a 32-byte Wasm hash".to_string(),
-                    });
-                };
-                let owner_id = Contract(*owner).to_string();
-                (
-                    Hash(hash_bytes),
-                    format!("ExternalRef from owner {owner_id}"),
-                )
-            }
-        };
-        let wasm_hash = hex(&hash.0);
-        let code_key = LedgerKey::ContractCode(LedgerKeyContractCode { hash });
-        let code_entry = self.get_ledger_entry(code_key)?.ok_or_else(|| Error::Rpc {
-            message: "contract code entry not found".to_string(),
-        })?;
-        let LedgerEntryData::ContractCode(ContractCodeEntry { code, .. }) = code_entry else {
-            return Err(Error::Rpc {
-                message: "code entry is not contract code".to_string(),
+            };
+            let tag_key = LedgerKey::ContractData(LedgerKeyContractData {
+                contract: reference.executable_owner.clone(),
+                key: ScVal::ExecutableTag(reference.tag.clone()),
+                durability: ContractDataDurability::Persistent,
             });
-        };
-        Ok(FetchedContract {
-            wasm_hash,
-            wasm: code.to_vec(),
-            executable: executable_kind,
-        })
-    }
+            let tag_entry = get_entry(tag_key)?.ok_or_else(|| Error::Rpc {
+                message: "external executable reference entry not found".to_string(),
+            })?;
+            let LedgerEntryData::ContractData(tag_data) = tag_entry else {
+                return Err(Error::Rpc {
+                    message: "reference entry is not contract data".to_string(),
+                });
+            };
+            let ScVal::Bytes(bytes) = tag_data.val else {
+                return Err(Error::Rpc {
+                    message: "reference entry does not hold a Wasm hash".to_string(),
+                });
+            };
+            let Ok(hash_bytes) = <[u8; 32]>::try_from(bytes.as_slice()) else {
+                return Err(Error::Rpc {
+                    message: "reference entry does not hold a 32-byte Wasm hash".to_string(),
+                });
+            };
+            let owner_id = Contract(*owner).to_string();
+            (
+                Hash(hash_bytes),
+                format!("ExternalRef from owner {owner_id}"),
+            )
+        }
+    };
+    let wasm_hash = hex(&hash.0);
+    let code_key = LedgerKey::ContractCode(LedgerKeyContractCode { hash });
+    let code_entry = get_entry(code_key)?.ok_or_else(|| Error::Rpc {
+        message: "contract code entry not found".to_string(),
+    })?;
+    let LedgerEntryData::ContractCode(ContractCodeEntry { code, .. }) = code_entry else {
+        return Err(Error::Rpc {
+            message: "code entry is not contract code".to_string(),
+        });
+    };
+    Ok(FetchedContract {
+        wasm_hash,
+        wasm: code.to_vec(),
+        executable: executable_kind,
+    })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -366,14 +368,41 @@ pub fn check_wasm(
     Ok((findings, function_count))
 }
 
-/// Encode bytes as standard base64. Used by tests and the CLI.
-pub fn base64_encode(bytes: &[u8]) -> String {
-    base64::engine::general_purpose::STANDARD.encode(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stellar_xdr::{
+        BytesM, ContractCodeEntryExt, ContractDataEntry, ContractExecutableExternalRef,
+        ExtensionPoint, ScBytes, ScSpecFunctionInputV0, ScSpecFunctionV0, ScSpecTypeDef, ScString,
+        StringM, VecM,
+    };
+
+    fn wasm_with_spec(functions: &[(&str, &[(&str, ScSpecTypeDef)])]) -> Vec<u8> {
+        let entries: Vec<ScSpecEntry> = functions
+            .iter()
+            .map(|(name, inputs)| {
+                let inputs: Vec<ScSpecFunctionInputV0> = inputs
+                    .iter()
+                    .map(|(name, type_)| ScSpecFunctionInputV0 {
+                        doc: StringM::default(),
+                        name: name.as_bytes().to_vec().try_into().expect("input name"),
+                        type_: type_.clone(),
+                    })
+                    .collect();
+                ScSpecEntry::FunctionV0(ScSpecFunctionV0 {
+                    doc: StringM::default(),
+                    name: name.as_bytes().to_vec().try_into().expect("function name"),
+                    inputs: inputs.try_into().expect("inputs"),
+                    outputs: VecM::default(),
+                })
+            })
+            .collect();
+        let mut spec = Vec::new();
+        for entry in entries {
+            spec.extend(entry.to_xdr(Limits::none()).expect("encode spec"));
+        }
+        wasm_with_custom_section("contractspecv0", &spec)
+    }
 
     fn wasm_with_custom_section(name: &str, payload: &[u8]) -> Vec<u8> {
         let mut section = Vec::new();
@@ -414,5 +443,82 @@ mod tests {
             rpc.fetch_contract("not-a-contract"),
             Err(Error::InvalidContractId { .. })
         ));
+    }
+
+    #[test]
+    fn reads_a_spec_and_runs_bell002c() {
+        let wasm = wasm_with_spec(&[
+            (
+                "deposit",
+                &[
+                    ("to", ScSpecTypeDef::Address),
+                    ("amount", ScSpecTypeDef::I128),
+                ],
+            ),
+            ("amount", &[("to", ScSpecTypeDef::Address)]),
+        ]);
+        let (findings, function_count) = check_wasm(&wasm, "local.wasm", None).expect("check wasm");
+        assert_eq!(function_count, 2);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "BELL002C");
+        assert!(findings[0].message.contains("`deposit`"));
+        assert!(findings[0].message.contains("local.wasm"));
+    }
+
+    #[test]
+    fn resolves_an_external_executable_reference() {
+        let contract_id = Contract([1u8; 32]).to_string();
+        let owner_address = ScAddress::Contract(ContractId(Hash([2u8; 32])));
+        let owner_id = Contract([2u8; 32]).to_string();
+        let tag: ScString = b"bell002_broken".to_vec().try_into().expect("tag");
+        let wasm_hash = Hash([9u8; 32]);
+        let code = b"\0asm\x01\0\0\0".to_vec();
+        let fetched = fetch_contract_with(&contract_id, |key| match &key {
+            LedgerKey::ContractCode(code_key) if code_key.hash == wasm_hash => {
+                Ok(Some(LedgerEntryData::ContractCode(ContractCodeEntry {
+                    ext: ContractCodeEntryExt::V0,
+                    hash: wasm_hash.clone(),
+                    code: code.clone().try_into().expect("code"),
+                })))
+            }
+            LedgerKey::ContractData(data_key)
+                if data_key.key == ScVal::LedgerKeyContractInstance =>
+            {
+                Ok(Some(LedgerEntryData::ContractData(ContractDataEntry {
+                    ext: ExtensionPoint::V0,
+                    contract: ScAddress::Contract(ContractId(Hash([1u8; 32]))),
+                    key: ScVal::LedgerKeyContractInstance,
+                    durability: ContractDataDurability::Persistent,
+                    val: ScVal::ContractInstance(ScContractInstance {
+                        executable: ContractExecutable::ExternalRef(
+                            ContractExecutableExternalRef {
+                                executable_owner: owner_address.clone(),
+                                tag: tag.clone(),
+                            },
+                        ),
+                        storage: None,
+                    }),
+                })))
+            }
+            LedgerKey::ContractData(data_key)
+                if data_key.key == ScVal::ExecutableTag(tag.clone()) =>
+            {
+                Ok(Some(LedgerEntryData::ContractData(ContractDataEntry {
+                    ext: ExtensionPoint::V0,
+                    contract: owner_address.clone(),
+                    key: ScVal::ExecutableTag(tag.clone()),
+                    durability: ContractDataDurability::Persistent,
+                    val: ScVal::Bytes(ScBytes(BytesM::try_from(vec![9u8; 32]).expect("hash"))),
+                })))
+            }
+            _ => Ok(None),
+        })
+        .expect("fetch");
+        assert_eq!(fetched.wasm, code);
+        assert_eq!(fetched.wasm_hash, hex(&[9u8; 32]));
+        assert_eq!(
+            fetched.executable,
+            format!("ExternalRef from owner {owner_id}")
+        );
     }
 }

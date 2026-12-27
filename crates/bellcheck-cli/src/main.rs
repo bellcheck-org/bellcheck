@@ -7,7 +7,9 @@ use std::process::{Command as ProcessCommand, ExitCode};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use semver::Version;
 
-use bellcheck_core::{build_report, scan, Project, ScanOptions, ScanReport, Severity, Target};
+use bellcheck_core::{
+    build_report, scan, Finding, Project, ScanOptions, ScanReport, Severity, Target,
+};
 use bellcheck_report::{render, Format};
 
 /// Public testnet RPC endpoint used when `--rpc-url` is not given.
@@ -61,7 +63,7 @@ struct ScanArgs {
 
 #[derive(Args)]
 struct ChainArgs {
-    /// Deployed contract ID (C...). Not needed with --wasm
+    /// Deployed contract ID (C...). Use alone or with --source; not with --wasm
     contract_id: Option<String>,
     /// Local Wasm file to check instead of a deployed contract (no network)
     #[arg(long, value_name = "FILE")]
@@ -135,11 +137,29 @@ fn run(cli: Cli) -> Result<u8, CliError> {
     }
 }
 
+struct ChainOutcome {
+    target_kind: &'static str,
+    target_value: String,
+    label: String,
+    wasm_hash: Option<String>,
+    executable: String,
+    findings: Vec<Finding>,
+    function_count: usize,
+}
+
 fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
-    if args.contract_id.is_none() && args.wasm.is_none() {
-        return Err(CliError::Usage(
-            "give a contract ID (C...) or --wasm <FILE>".to_string(),
-        ));
+    match (&args.contract_id, &args.wasm) {
+        (None, None) => {
+            return Err(CliError::Usage(
+                "give a contract ID (C...) or --wasm <FILE>".to_string(),
+            ));
+        }
+        (Some(_), Some(_)) => {
+            return Err(CliError::Usage(
+                "give either a contract ID or --wasm <FILE>, not both".to_string(),
+            ));
+        }
+        _ => {}
     }
     let source_project = match &args.source {
         Some(path) => {
@@ -157,55 +177,51 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
         bellcheck_chain::Error::InvalidContractId { .. } => CliError::Usage(err.to_string()),
         other => CliError::Internal(other.to_string()),
     };
-    let (target_kind, target_value, label, wasm_hash, executable, findings, function_count) =
-        match (&args.contract_id, &args.wasm) {
-            (_, Some(wasm_path)) => {
-                let wasm = fs::read(wasm_path).map_err(|err| {
-                    CliError::Usage(format!("could not read {}: {err}", wasm_path.display()))
-                })?;
-                let label = wasm_path.display().to_string();
-                let (findings, function_count) =
-                    bellcheck_chain::check_wasm(&wasm, &label, source_project.as_ref())
-                        .map_err(map_error)?;
-                let value = args.contract_id.clone().unwrap_or_else(|| label.clone());
-                let kind = if args.contract_id.is_some() {
-                    "contract"
-                } else {
-                    "wasm"
-                };
-                (
-                    kind,
-                    value,
-                    label,
-                    None,
-                    "local Wasm file".to_string(),
-                    findings,
-                    function_count,
-                )
+    let outcome = match (&args.contract_id, &args.wasm) {
+        (Some(contract_id), None) => {
+            let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
+            let (fetched, findings, function_count) =
+                bellcheck_chain::check_contract(&rpc, contract_id, source_project.as_ref())
+                    .map_err(map_error)?;
+            ChainOutcome {
+                target_kind: "contract",
+                target_value: contract_id.clone(),
+                label: contract_id.clone(),
+                wasm_hash: Some(fetched.wasm_hash),
+                executable: fetched.executable,
+                findings,
+                function_count,
             }
-            (Some(contract_id), None) => {
-                let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
-                let (fetched, findings, function_count) =
-                    bellcheck_chain::check_contract(&rpc, contract_id, source_project.as_ref())
-                        .map_err(map_error)?;
-                (
-                    "contract",
-                    contract_id.clone(),
-                    contract_id.clone(),
-                    Some(fetched.wasm_hash),
-                    fetched.executable,
-                    findings,
-                    function_count,
-                )
+        }
+        (None, Some(wasm_path)) => {
+            let wasm = fs::read(wasm_path).map_err(|err| {
+                CliError::Usage(format!("could not read {}: {err}", wasm_path.display()))
+            })?;
+            let label = wasm_path.display().to_string();
+            let (findings, function_count) =
+                bellcheck_chain::check_wasm(&wasm, &label, source_project.as_ref())
+                    .map_err(map_error)?;
+            ChainOutcome {
+                target_kind: "wasm",
+                target_value: label.clone(),
+                label,
+                wasm_hash: None,
+                executable: "local Wasm file".to_string(),
+                findings,
+                function_count,
             }
-            (None, None) => unreachable!("checked above"),
-        };
+        }
+        _ => unreachable!("checked above"),
+    };
     let started_at = now_rfc3339().map_err(CliError::Internal)?;
     let mut notes = vec![
-        format!("BELL002C: read {function_count} function(s) from the contract spec of {label}."),
-        format!("Executable: {executable}"),
+        format!(
+            "BELL002C: read {} function(s) from the contract spec of {}.",
+            outcome.function_count, outcome.label
+        ),
+        format!("Executable: {}", outcome.executable),
     ];
-    if let Some(hash) = wasm_hash {
+    if let Some(hash) = &outcome.wasm_hash {
         notes.push(format!("Wasm hash: {hash}"));
     }
     match &args.source {
@@ -219,10 +235,10 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
         ),
     }
     let report = build_report(
-        findings,
+        outcome.findings,
         Target {
-            kind: target_kind.to_string(),
-            value: target_value,
+            kind: outcome.target_kind.to_string(),
+            value: outcome.target_value,
         },
         env!("CARGO_PKG_VERSION").to_string(),
         started_at,
