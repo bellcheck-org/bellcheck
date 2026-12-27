@@ -63,7 +63,7 @@ make demo-live
 
 ## On-chain evidence
 
-`docs/EVIDENCE.md` records the testnet contract IDs and transaction hashes for the BELL001 and BELL002 fixtures. Judges can check them on a testnet explorer without cloning anything. The file holds only real command output, with the date.
+[`docs/EVIDENCE.md`](docs/EVIDENCE.md) records the testnet contract IDs, `W` addresses, transaction hashes and observed results for the BELL001 and BELL002 fixtures, dated 27 December 2026. Judges can check them on a testnet explorer without cloning anything. The file holds only real command output.
 
 ## Limits
 
@@ -80,9 +80,9 @@ Bellcheck is a narrow migration checker, not a security scanner. It reads source
 
 ## The organization
 
-- `bellcheck` (this repository): the tool, its fixtures, and the recorded evidence. One clone runs the whole demo.
-- `bellcheck-fixtures`: a standalone copy of the fixture contracts, the deploy script and `docs/EVIDENCE.md`, for readers who want the "runs on Stellar" proof without the tool. The source of truth is this repository.
-- `bellcheck-action`: planned GitHub Action that runs Bellcheck in CI and uploads SARIF. Not part of the POC.
+- [`bellcheck`](https://github.com/bellcheck-org/bellcheck) (this repository): the tool, its fixtures, and the recorded evidence. One clone runs the whole demo.
+- [`bellcheck-fixtures`](https://github.com/bellcheck-org/bellcheck-fixtures): a standalone copy of the fixture contracts, the deploy script and `docs/EVIDENCE.md`, for readers who want the "runs on Stellar" proof without the tool. The source of truth is this repository.
+- [`bellcheck-action`](https://github.com/bellcheck-org/bellcheck-action): planned GitHub Action that runs Bellcheck in CI and uploads SARIF. Not part of the POC.
 
 ## Related work
 

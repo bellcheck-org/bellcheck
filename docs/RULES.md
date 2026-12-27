@@ -65,8 +65,8 @@ impl Vault {
 ### BELL002 plain-address-destination
 
 - **Severity:** warn. **Confidence:** medium.
-- **Kind:** per-file rule over `#[contractimpl]` blocks. Test code is skipped.
-- **What it flags:** a `pub fn` whose name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and that has a parameter with a destination name (default: `to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) typed as plain `Address`.
+- **Kind:** per-file rule over `#[contractimpl]` blocks, both inherent impls and trait impls. Test code is skipped.
+- **What it flags:** a `pub fn` (or a trait-impl method without `pub`) whose name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and that has a destination parameter typed as plain `Address`. Destination names have two tiers: strong names (`to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) are always checked; weaker names (`from`, `user`, `account`) are checked only when the function has no strong destination name and takes no `MuxedAddress` parameter.
 - **Why:** Protocol 30. A function declared with a plain `Address` rejects a `W` (muxed contract) address. A function declared with `MuxedAddress` accepts both plain and muxed addresses.
 - **This is a compatibility warning, not a bug.** A contract that never wants muxed addresses needs no change. Treat each finding as a question: should this function accept deposits to `W` addresses?
 - **Fix:** if yes, change the destination parameter to `MuxedAddress`, use `to.address()` for the address that holds the balance or authorizes, and publish `to.id()` in events. If no, ignore the finding.
@@ -106,7 +106,7 @@ impl Vault {
 }
 ```
 
-- **Not flagged:** destination typed `MuxedAddress`; functions whose name is not in the transfer-like list; non-public functions; contract functions with no destination-like parameter; impl blocks behind `#[cfg(test)]`; files named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`; files under a `tests` directory.
+- **Not flagged:** destination typed `MuxedAddress`; weaker names (`from`, `user`, `account`) when a strong destination name or a `MuxedAddress` parameter is present; functions whose name is not in the transfer-like list; private and `pub(crate)` functions of an inherent impl; contract functions with no destination-like parameter; impl blocks behind `#[cfg(test)]`; files named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`; files under a `tests` directory.
 - **Testnet proof:** `docs/EVIDENCE.md`, entry EV-002, fixtures `bell002_broken` and `bell002_fixed`.
 - **Sources:**
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
@@ -117,10 +117,11 @@ impl Vault {
 - **Severity:** error. **Confidence:** high.
 - **Kind:** whole-project rule.
 - **What it flags:** two checks.
-  1. **Lockfile conflict.** `Cargo.lock` contains soroban-sdk packages with more than one major version, for example 22.0.1 and 30.0.0. Reported at `Cargo.lock`.
+  1. **Lockfile conflict.** `Cargo.lock` contains soroban-sdk packages with more than one major version, for example 22.0.1 and 30.0.0. Reported at the `Cargo.lock` path.
   2. **CLI too old.** A soroban-sdk is present and the stellar-cli version is known and older than the SDK needs:
      - soroban-sdk 30 and later: stellar-cli major version equal to or greater than the SDK major version, minimum 30.0.0. The Protocol 30 guide and the hackathon resources recommend stellar-cli 30.0.1. A wasm build with an older CLI fails with `error: soroban-sdk requires stellar-cli v30.0.0+ to build a contract`.
      - soroban-sdk 28: stellar-cli 25.2.0 or newer (required for the wasm build with spec shaking v2).
+- **Lockfile source:** the nearest `Cargo.lock` from the scanned path up to the filesystem root. If there is none and the target is a directory, the rule checks every `Cargo.lock` under the target, skips `target`, `node_modules`, `out` and hidden directories, and reports each crate lockfile at its own path. If there is still no lockfile, the rule emits no finding and the report shows a "no Cargo.lock" note.
 - **CLI version source:** the `--stellar-cli <version>` option, or `stellar version` found on `PATH` and run by the CLI layer. If the version is not known, the rule emits no finding and the report shows a "not checked" note.
 - **Fix:** align every dependency on one soroban-sdk major and regenerate `Cargo.lock`; upgrade stellar-cli to the minimum version above (30.0.1 for SDK 30).
 - **Proof:** lockfile samples in `crates/bellcheck-core/testdata/bell005/` and the documented build error above.

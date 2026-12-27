@@ -98,21 +98,28 @@ fn build_notes(project: &Project) -> Vec<String> {
             project.skipped_files.join(", ")
         ));
     }
-    let sdk_versions = project
-        .lock
-        .as_ref()
-        .map(|lock| lock.soroban_sdk_versions.as_slice())
-        .unwrap_or(&[]);
-    if project.lock.is_none() {
+    let has_sdk_versions = project
+        .locks
+        .iter()
+        .any(|lock| !lock.soroban_sdk_versions.is_empty());
+    if project.locks.is_empty() {
         notes.push(
             "BELL005: no Cargo.lock found at or above the scanned path; soroban-sdk version checks were skipped."
                 .to_string(),
         );
-    } else if !sdk_versions.is_empty() && project.stellar_cli_version.is_none() {
-        notes.push(
-            "BELL005: stellar-cli version not checked (not found on PATH and --stellar-cli not given)."
-                .to_string(),
-        );
+    } else {
+        if project.per_crate_locks {
+            notes.push(format!(
+                "BELL005: no root Cargo.lock found; checked {} crate Cargo.lock file(s) under the scanned path.",
+                project.locks.len()
+            ));
+        }
+        if has_sdk_versions && project.stellar_cli_version.is_none() {
+            notes.push(
+                "BELL005: stellar-cli version not checked (not found on PATH and --stellar-cli not given)."
+                    .to_string(),
+            );
+        }
     }
     notes
 }
@@ -157,6 +164,31 @@ mod tests {
             .notes
             .iter()
             .any(|note| note.contains("no Cargo.lock found")));
+    }
+
+    #[test]
+    fn adds_a_note_when_per_crate_lockfiles_are_used() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for crate_name in ["crate_a", "crate_b"] {
+            let crate_dir = dir.path().join(crate_name);
+            std::fs::create_dir_all(&crate_dir).expect("create dir");
+            std::fs::write(
+                crate_dir.join("Cargo.lock"),
+                "version = 4\n\n[[package]]\nname = \"soroban-sdk\"\nversion = \"30.0.0\"\n",
+            )
+            .expect("write lockfile");
+        }
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("no root Cargo.lock found; checked 2 crate Cargo.lock")));
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("stellar-cli version not checked")));
+        assert!(report.findings.is_empty());
     }
 
     #[test]

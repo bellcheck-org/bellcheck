@@ -1,4 +1,4 @@
-//! Loading a scan target into memory: Rust source files and the nearest `Cargo.lock`.
+//! Loading a scan target into memory: Rust source files and `Cargo.lock` files.
 //!
 //! Rules read only the in-memory `Project`. They never touch the filesystem.
 
@@ -28,8 +28,14 @@ pub struct Project {
     pub root: PathBuf,
     /// Parsed Rust source files, sorted by path.
     pub files: Vec<SourceFile>,
-    /// The nearest `Cargo.lock` with its `soroban-sdk` versions, if any.
-    pub lock: Option<LockInfo>,
+    /// `Cargo.lock` files with their `soroban-sdk` versions.
+    ///
+    /// Holds the nearest `Cargo.lock` (at or above the scanned path) when one
+    /// exists. Otherwise, for a directory target, holds every `Cargo.lock`
+    /// found under the target (per-crate fallback).
+    pub locks: Vec<LockInfo>,
+    /// True when `locks` came from the per-crate fallback, not a nearest lockfile.
+    pub per_crate_locks: bool,
     /// stellar-cli version given by `--stellar-cli` or detected by the CLI.
     pub stellar_cli_version: Option<Version>,
     /// `.rs` files that could not be read as UTF-8 or parsed, as text notes.
@@ -37,7 +43,7 @@ pub struct Project {
 }
 
 impl Project {
-    /// Load every `.rs` file under `root` and the nearest `Cargo.lock`.
+    /// Load every `.rs` file under `root` and the `Cargo.lock` files.
     ///
     /// `root` may be a file or a directory. `stellar_cli_version` is supplied by
     /// the caller; this function does not run processes.
@@ -58,7 +64,7 @@ impl Project {
                 candidates.push(root.clone());
             }
         } else {
-            collect_rs_files(&root, &mut candidates)?;
+            collect_files(&root, |name| name.ends_with(".rs"), &mut candidates)?;
         }
         candidates.sort();
 
@@ -93,15 +99,17 @@ impl Project {
             }
         }
 
-        let lock = match find_lockfile(&root) {
-            Some(path) => Some(load_lock(&path)?),
-            None => None,
+        let (locks, per_crate_locks) = match find_lockfile(&root) {
+            Some(path) => (vec![load_lock(&path)?], false),
+            None if root.is_dir() => (find_crate_locks(&root)?, true),
+            None => (Vec::new(), false),
         };
 
         Ok(Project {
             root,
             files,
-            lock,
+            locks,
+            per_crate_locks,
             stellar_cli_version,
             skipped_files,
         })
@@ -113,8 +121,12 @@ pub fn display_relative(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// Collect `.rs` files under `dir`, skipping build output and hidden directories.
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Error> {
+/// Collect files under `dir` whose name passes `wanted`, skipping build output and hidden directories.
+fn collect_files(
+    dir: &Path,
+    wanted: fn(&str) -> bool,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), Error> {
     let entries = fs::read_dir(dir).map_err(|source| Error::Io {
         path: dir.to_path_buf(),
         source,
@@ -137,8 +149,8 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Error> {
             if matches!(name.as_ref(), "target" | "node_modules" | "out") || name.starts_with('.') {
                 continue;
             }
-            collect_rs_files(&entry.path(), out)?;
-        } else if file_type.is_file() && name.ends_with(".rs") {
+            collect_files(&entry.path(), wanted, out)?;
+        } else if file_type.is_file() && wanted(&name) {
             out.push(entry.path());
         }
     }
@@ -155,6 +167,17 @@ fn find_lockfile(root: &Path) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Load every `Cargo.lock` under `root`, sorted by path.
+///
+/// Used when there is no lockfile at or above the scanned path. Build output
+/// and hidden directories are skipped, like the source walk.
+fn find_crate_locks(root: &Path) -> Result<Vec<LockInfo>, Error> {
+    let mut paths = Vec::new();
+    collect_files(root, |name| name == "Cargo.lock", &mut paths)?;
+    paths.sort();
+    paths.iter().map(|path| load_lock(path)).collect()
 }
 
 /// Read a lockfile and collect the distinct `soroban-sdk` versions.

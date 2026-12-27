@@ -38,6 +38,7 @@ pub const TRANSFER_LIKE: &[&str] = &[
 ];
 
 /// Parameter names that usually mean "the destination".
+/// These are checked first in every transfer-like function.
 pub const DESTINATION_NAMES: &[&str] = &[
     "to",
     "dest",
@@ -46,6 +47,12 @@ pub const DESTINATION_NAMES: &[&str] = &[
     "receiver",
     "beneficiary",
 ];
+
+/// Weaker parameter names that can mean the destination when the function has
+/// no strong destination name. `from` is usually the source, but some contracts
+/// use it for the account that receives a withdrawal (seen on `blend-contracts`
+/// `backstop::withdraw`). `user` and `account` are often the receiving account.
+pub const FALLBACK_DESTINATION_NAMES: &[&str] = &["from", "user", "account"];
 
 /// BELL002: flags a transfer-like contract function with a plain `Address` destination.
 pub struct Bell002PlainAddressDestination;
@@ -69,11 +76,29 @@ impl Rule for Bell002PlainAddressDestination {
                 if !TRANSFER_LIKE.contains(&function_name.as_str()) {
                     continue;
                 }
-                for (param_name, ty, span) in typed_params(&function.sig) {
-                    if !DESTINATION_NAMES.contains(&param_name.as_str()) {
-                        continue;
-                    }
-                    if type_last_segment(ty, &aliases).as_deref() != Some("Address") {
+                let all_params = typed_params(&function.sig);
+                // A function that already takes a `MuxedAddress` has its muxed
+                // destination covered, so weak names such as `from` are not
+                // treated as the destination there.
+                let has_muxed_param = all_params.iter().any(|(_, ty, _)| {
+                    type_last_segment(ty, &aliases).as_deref() == Some("MuxedAddress")
+                });
+                let address_params: Vec<_> = all_params
+                    .into_iter()
+                    .filter(|(_, ty, _)| {
+                        type_last_segment(ty, &aliases).as_deref() == Some("Address")
+                    })
+                    .collect();
+                let has_strong_name = address_params
+                    .iter()
+                    .any(|(name, _, _)| DESTINATION_NAMES.contains(&name.as_str()));
+                let destination_names = if has_strong_name || has_muxed_param {
+                    DESTINATION_NAMES
+                } else {
+                    FALLBACK_DESTINATION_NAMES
+                };
+                for (param_name, _, span) in address_params {
+                    if !destination_names.contains(&param_name.as_str()) {
                         continue;
                     }
                     let message = format!(
@@ -173,6 +198,92 @@ impl Vault {
     }
 
     #[test]
+    fn flags_weak_destination_names_when_no_strong_name_is_present() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn withdraw(env: Env, from: Address, pool_address: Address, amount: i128) {}
+    pub fn deposit(env: Env, user: Address, amount: i128) {}
+    pub fn credit(env: Env, account: Address, amount: i128) {}
+}
+"#,
+        );
+        assert_eq!(findings.len(), 3);
+        assert!(findings
+            .iter()
+            .any(|f| f.message.contains("`withdraw`") && f.message.contains("`from`")));
+        assert!(findings
+            .iter()
+            .any(|f| f.message.contains("`deposit`") && f.message.contains("`user`")));
+        assert!(findings
+            .iter()
+            .any(|f| f.message.contains("`credit`") && f.message.contains("`account`")));
+    }
+
+    #[test]
+    fn does_not_flag_from_when_a_strong_destination_name_is_present() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Token {
+    pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {}
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`to`"));
+        assert!(!findings[0].message.contains("`from`"));
+    }
+
+    #[test]
+    fn does_not_flag_from_when_the_function_takes_a_muxed_destination() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Token {
+    pub fn transfer(env: Env, from: Address, to_muxed: MuxedAddress, amount: i128) {}
+}
+"#,
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn prefers_strong_names_when_an_account_parameter_is_also_present() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn deposit(env: Env, account: Address, to: Address, amount: i128) {}
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`deposit`"));
+        assert!(findings[0].message.contains("`to`"));
+    }
+
+    #[test]
+    fn flags_strong_destination_name_in_a_trait_impl() {
+        let findings = check(
+            r#"
+pub trait Nft {
+    fn transfer(e: &Env, from: Address, to: Address, token_id: u32);
+}
+
+#[contractimpl]
+impl Nft for NftContract {
+    fn transfer(e: &Env, from: Address, to: Address, token_id: u32) {}
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`transfer`"));
+        assert!(findings[0].message.contains("`to`"));
+    }
+
+    #[test]
     fn does_not_flag_muxed_address_destination() {
         let findings = check(
             r#"
@@ -183,6 +294,29 @@ impl Vault {
 "#,
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn flags_backstop_style_trait_impl_withdraw_from_address() {
+        let findings = check(
+            r#"
+pub trait Backstop {
+    fn withdraw(e: Env, from: Address, pool_address: Address, amount: i128) -> i128;
+}
+
+#[contractimpl]
+impl Backstop for BackstopContract {
+    fn withdraw(e: Env, from: Address, pool_address: Address, amount: i128) -> i128 {
+        0
+    }
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`withdraw`"));
+        assert!(findings[0].message.contains("`from`"));
+        let location = findings[0].location.as_ref().expect("location");
+        assert_eq!(location.line, 8);
     }
 
     #[test]

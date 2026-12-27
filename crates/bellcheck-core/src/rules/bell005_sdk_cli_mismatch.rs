@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 
-use crate::model::{Confidence, Finding, Location, RuleMeta, Severity};
+use crate::model::{Confidence, Finding, Location, LockInfo, RuleMeta, Severity};
 use crate::project::Project;
 use crate::rules::ProjectRule;
 
@@ -82,64 +82,70 @@ impl ProjectRule for Bell005SdkCliMismatch {
     }
 
     fn check_project(&self, project: &Project, out: &mut Vec<Finding>) {
-        let Some(lock) = &project.lock else {
-            return;
-        };
-        let versions = &lock.soroban_sdk_versions;
-        if versions.is_empty() {
-            return;
+        // One finding per lockfile: the nearest Cargo.lock, or each crate
+        // Cargo.lock when there is no root lockfile (per-crate fallback).
+        for lock in &project.locks {
+            check_lock(project, lock, out);
         }
-        let file = display_lock_path(project, &lock.path);
-        let location = || {
-            Some(Location {
-                file: PathBuf::from(&file),
-                line: 1,
-                column: 1,
-                end_line: 1,
-                end_column: 1,
-            })
-        };
+    }
+}
 
-        let mut majors: Vec<u64> = versions.iter().map(|version| version.major).collect();
-        majors.sort_unstable();
-        majors.dedup();
+fn check_lock(project: &Project, lock: &LockInfo, out: &mut Vec<Finding>) {
+    let versions = &lock.soroban_sdk_versions;
+    if versions.is_empty() {
+        return;
+    }
+    let file = display_lock_path(project, &lock.path);
+    let location = || {
+        Some(Location {
+            file: PathBuf::from(&file),
+            line: 1,
+            column: 1,
+            end_line: 1,
+            end_column: 1,
+        })
+    };
 
-        // Check A: more than one soroban-sdk major line in Cargo.lock.
-        if majors.len() > 1 {
-            let list = versions
-                .iter()
-                .map(Version::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mut finding = Finding::from_meta(
+    let mut majors: Vec<u64> = versions.iter().map(|version| version.major).collect();
+    majors.sort_unstable();
+    majors.dedup();
+
+    // Check A: more than one soroban-sdk major line in Cargo.lock.
+    if majors.len() > 1 {
+        let list = versions
+            .iter()
+            .map(Version::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut finding = Finding::from_meta(
                 &META,
                 location(),
                 format!(
                     "Cargo.lock contains soroban-sdk versions from more than one major line ({list}). Types and contract macros from different majors do not share types."
                 ),
             );
-            finding.fix_hint =
+        finding.fix_hint =
                 "Align every direct and transitive dependency on one soroban-sdk major and regenerate Cargo.lock."
                     .to_string();
-            out.push(finding);
-        }
+        out.push(finding);
+    }
 
-        // Check B: stellar-cli older than the highest soroban-sdk major needs.
-        let highest_major = majors.iter().copied().max().unwrap_or(0);
-        let (Some(requirement), Some(cli)) = (
-            requirement_for(highest_major),
-            project.stellar_cli_version.as_ref(),
-        ) else {
-            return;
-        };
-        let Ok(min_cli) = Version::parse(requirement.min_cli) else {
-            return;
-        };
-        if *cli >= min_cli {
-            return;
-        }
+    // Check B: stellar-cli older than the highest soroban-sdk major needs.
+    let highest_major = majors.iter().copied().max().unwrap_or(0);
+    let (Some(requirement), Some(cli)) = (
+        requirement_for(highest_major),
+        project.stellar_cli_version.as_ref(),
+    ) else {
+        return;
+    };
+    let Ok(min_cli) = Version::parse(requirement.min_cli) else {
+        return;
+    };
+    if *cli >= min_cli {
+        return;
+    }
 
-        let mut finding = Finding::from_meta(
+    let mut finding = Finding::from_meta(
             &META,
             location(),
             format!(
@@ -147,7 +153,7 @@ impl ProjectRule for Bell005SdkCliMismatch {
                 requirement.note, requirement.min_cli
             ),
         );
-        finding.fix_hint = match requirement.recommended_cli {
+    finding.fix_hint = match requirement.recommended_cli {
             Some(recommended) => format!(
                 "Upgrade stellar-cli to v{recommended} or newer (minimum v{}). See https://developers.stellar.org/docs/tools/cli",
                 requirement.min_cli
@@ -157,8 +163,7 @@ impl ProjectRule for Bell005SdkCliMismatch {
                 requirement.min_cli
             ),
         };
-        out.push(finding);
-    }
+    out.push(finding);
 }
 
 fn display_lock_path(project: &Project, lock_path: &Path) -> String {
@@ -274,7 +279,104 @@ mod tests {
     fn ignores_projects_without_a_lockfile() {
         let dir = tempfile::tempdir().expect("temp dir");
         let project = Project::load(dir.path(), version("29.0.0")).expect("load");
-        assert!(project.lock.is_none());
+        assert!(project.locks.is_empty());
+        assert!(run(&project).is_empty());
+    }
+
+    fn write_lock_at(path: &Path, packages: &[(&str, &str)]) {
+        let dir = path.parent().expect("parent");
+        fs::create_dir_all(dir).expect("create dir");
+        write_lock(dir, packages);
+    }
+
+    #[test]
+    fn falls_back_to_one_lockfile_per_crate() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        write_lock_at(
+            &dir.path().join("crate_a/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0")],
+        );
+        write_lock_at(
+            &dir.path().join("crate_b/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0"), ("soroban-sdk", "22.0.1")],
+        );
+        write_lock_at(
+            &dir.path().join("crate_c/Cargo.lock"),
+            &[("serde", "1.0.230")],
+        );
+        write_lock_at(
+            &dir.path().join("target/debug/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0"), ("soroban-sdk", "22.0.1")],
+        );
+        write_lock_at(
+            &dir.path().join(".hidden/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0"), ("soroban-sdk", "22.0.1")],
+        );
+        let project = Project::load(dir.path(), version("30.0.1")).expect("load");
+        assert!(project.per_crate_locks);
+        let findings = run(&project);
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert!(finding.message.contains("more than one major line"));
+        let location = finding.location.as_ref().expect("location");
+        assert_eq!(location.file, PathBuf::from("crate_b/Cargo.lock"));
+    }
+
+    #[test]
+    fn flags_old_cli_per_crate_with_fallback() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        write_lock_at(
+            &dir.path().join("crate_a/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0")],
+        );
+        write_lock_at(
+            &dir.path().join("crate_b/Cargo.lock"),
+            &[("soroban-sdk", "28.0.0")],
+        );
+        let project = Project::load(dir.path(), version("24.0.0")).expect("load");
+        let findings = run(&project);
+        assert_eq!(findings.len(), 2);
+        let locations: Vec<String> = findings
+            .iter()
+            .map(|f| {
+                f.location
+                    .as_ref()
+                    .expect("location")
+                    .file
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(locations, vec!["crate_a/Cargo.lock", "crate_b/Cargo.lock"]);
+        assert!(findings[0].message.contains("30.0.0"));
+        assert!(findings[1].message.contains("25.2.0"));
+    }
+
+    #[test]
+    fn prefers_the_nearest_lockfile_over_crate_lockfiles() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        write_lock(dir.path(), &[("soroban-sdk", "30.0.0")]);
+        write_lock_at(
+            &dir.path().join("crate_a/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0"), ("soroban-sdk", "22.0.1")],
+        );
+        let project = Project::load(dir.path(), version("30.0.1")).expect("load");
+        assert!(!project.per_crate_locks);
+        assert_eq!(project.locks.len(), 1);
+        assert!(run(&project).is_empty());
+    }
+
+    #[test]
+    fn does_not_fall_back_when_the_target_is_a_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let source = dir.path().join("lib.rs");
+        fs::write(&source, "fn main() {}\n").expect("write source");
+        write_lock_at(
+            &dir.path().join("crate_a/Cargo.lock"),
+            &[("soroban-sdk", "30.0.0"), ("soroban-sdk", "22.0.1")],
+        );
+        let project = Project::load(&source, version("29.0.0")).expect("load");
+        assert!(project.locks.is_empty());
         assert!(run(&project).is_empty());
     }
 }

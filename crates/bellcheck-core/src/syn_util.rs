@@ -33,12 +33,20 @@ pub fn contract_impls(file: &syn::File) -> Vec<&syn::ItemImpl> {
 }
 
 /// Public methods of a contract impl block. These are the functions the host exposes.
+///
+/// Methods in a trait impl have no `pub` keyword but are public through the
+/// trait (for example `#[contractimpl] impl Backstop for BackstopContract`).
+/// They are included. Private and `pub(crate)` methods of an inherent impl are not.
 pub fn contract_functions(impl_block: &syn::ItemImpl) -> Vec<&syn::ImplItemFn> {
+    let trait_impl = impl_block.trait_.is_some();
     impl_block
         .items
         .iter()
         .filter_map(|item| match item {
-            ImplItem::Fn(function) if matches!(function.vis, syn::Visibility::Public(_)) => {
+            ImplItem::Fn(function)
+                if matches!(function.vis, syn::Visibility::Public(_))
+                    || (trait_impl && matches!(function.vis, syn::Visibility::Inherited)) =>
+            {
                 Some(function)
             }
             _ => None,
@@ -247,13 +255,24 @@ impl Vault {
     fn helper(env: Env) {}
     pub(crate) fn hidden(env: Env) {}
 }
+
+#[contractimpl]
+impl Backstop for Vault {
+    fn withdraw(env: Env, from: Address) {}
+}
 "#,
         )
         .expect("parse");
         let impls = contract_impls(&file);
-        assert_eq!(impls.len(), 1);
+        assert_eq!(impls.len(), 2);
         let functions = contract_functions(impls[0]);
         let names: Vec<String> = functions.iter().map(|f| f.sig.ident.to_string()).collect();
         assert_eq!(names, vec!["deposit".to_string()]);
+        let trait_functions = contract_functions(impls[1]);
+        let trait_names: Vec<String> = trait_functions
+            .iter()
+            .map(|f| f.sig.ident.to_string())
+            .collect();
+        assert_eq!(trait_names, vec!["withdraw".to_string()]);
     }
 }

@@ -22,15 +22,17 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ### BELL002 plain-address-destination
 
-- This rule works from names. A transfer-like function with an unexpected name, or a destination parameter with an unexpected name, is missed. A destination named `from`, `user` or `account` is not flagged (seen on `blend-contracts` `backstop::withdraw`).
+- This rule works from names. A transfer-like function with an unexpected name, or a destination parameter with an unexpected name, is missed.
+- Destination names are checked in two tiers. Strong names (`to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) are flagged in every transfer-like function. Weaker names (`from`, `user`, `account`) are flagged only when the function has no strong destination name and takes no `MuxedAddress` parameter. `from` is often the source, not the destination: `blend-contracts` `backstop::deposit` and the `deposit` functions in `soroban-examples` (`fuzzing/src/lib.rs`, `privacy-pools/contract/src/lib.rs`, `timelock/src/lib.rs`) are flagged this way, and those are likely false alarms.
 - A flagged function may be intentional: the contract may never want to accept muxed addresses. Every finding is a question, not a bug report.
 - Type aliases and re-exports are matched by the last path segment only.
-- Only `#[contractimpl]` blocks are read. Free helper functions that take an `Address` are not flagged.
+- Only `#[contractimpl]` blocks are read. Free helper functions that take an `Address` are not flagged. Methods in a `#[contractimpl]` trait impl (`impl Trait for Type`) are read too, even without `pub`.
 - Test code is skipped by file name and attribute. A file named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`, a file under a `tests` directory, and an impl block behind `#[cfg(test)]` are not checked. A mock contract in a file with another name, or an inline test module that is not behind `#[cfg(test)]`, is still flagged. A `#[cfg(test)] mod tests { ... }` block is not read because the rule reads top-level impl blocks only.
 
 ### BELL005 sdk-cli-mismatch
 
-- Reads the nearest `Cargo.lock` from the scanned path up to the filesystem root. If there is no lockfile, the check is skipped and the report says so. A repo with one lockfile per crate and no root lockfile (for example `soroban-examples`) gets no BELL005 result at repo level. Scan each crate instead.
+- Reads the nearest `Cargo.lock` from the scanned path up to the filesystem root. If there is none and the scanned path is a directory, it checks every `Cargo.lock` under that directory, skipping `target`, `node_modules`, `out` and hidden directories. Each crate lockfile is reported at its own path, so a repo with one lockfile per crate (for example `soroban-examples`) gets results at repo level. If no lockfile exists at all, the check is skipped and the report says so. A scan of a single file does not use this fallback.
+- In the per-crate fallback, the CLI check runs once per lockfile. A repo with 40 crates on soroban-sdk 30.0.0 and `--stellar-cli 29.0.0` gives 40 findings, one for each crate `Cargo.lock`.
 - Does not resolve which package pulls in which soroban-sdk version. It reports the versions found, not the dependents.
 - A workspace lockfile can hold two majors on purpose, for example an upgrade example kept on an old SDK. The rule reports it and cannot tell planned from accidental.
 - The stellar-cli version is known only from `--stellar-cli` or from `stellar version` on `PATH`. In a clean CI image without the CLI, the check is skipped and the report says "not checked".
@@ -45,55 +47,60 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ## False-alarm notes
 
-- **BELL002 used to flag test mocks.** A mock token in a test file looked the same as a deployed contract. The rule now skips test files and `#[cfg(test)]` code. The first public review run gave 26 BELL002 warnings, 10 of them test-only mocks. The re-run below gives 16 warnings and skips all 10 test mocks.
+- **BELL002 used to flag test mocks.** A mock token in a test file looked the same as a deployed contract. The rule now skips test files and `#[cfg(test)]` code. The first public review run gave 26 BELL002 warnings, 10 of them test-only mocks. After the test-code skip it gave 16 warnings and skipped all 10 test mocks. After later rule changes it gives 24 warnings (see the review below).
+- **BELL002 flags `from` in payer functions.** A deposit that takes `from: Address` uses `from` as the source. The rule flags it because `from` is also the account name on `blend-contracts` `backstop::withdraw`, where the tokens go back to `from`. The three `deposit(from: Address)` findings in `soroban-examples` and the one in `blend-contracts` are likely false alarms.
 - **BELL002 flags wrappers of a library function.** An example `mint(to: Address)` can follow a library `mint(e, to: &Address, ...)`, so the example cannot change alone.
 - **BELL005 flags an intentional old crate in a workspace.** A lockfile with two majors can be by design, for example an upgrade demo that keeps a v1 contract on an old SDK.
 - **BELL005 can report a "stale CLI" when the user has an old `stellar` on `PATH` that is not the one their CI uses.** `--stellar-cli` overrides detection.
 
 ## Public repository review (27 December 2026)
 
-Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this. The first Bellcheck run gave 26 BELL002 warnings, 10 of them test-only mocks. BELL002 was then changed to skip test files and `#[cfg(test)]` code. The three repos were cloned again at the same commits and scanned again with the same command. The table shows the re-run counts. The 10 test-mock warnings are gone; the 16 remaining warnings are unchanged.
+Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this. The first Bellcheck run gave 26 BELL002 warnings, 10 of them test-only mocks. BELL002 was then changed to skip test files and `#[cfg(test)]` code. The three repos were cloned again at the same commits and scanned again with the same command. The table shows the re-run counts. The 10 test-mock warnings are gone; the 16 remaining warnings are unchanged. BELL005 was re-run on `soroban-examples` after the per-crate lockfile fallback was added; see the BELL005 section. BELL002 was re-run on all three repos after it started to read trait-impl contract functions and to match weaker destination names (`from`, `user`, `account`); the table shows that re-run. BELL001 stayed 0 in all three repos.
 
 | Repository | Commit | Files | BELL001 | BELL002 | BELL005 |
 |---|---|---|---|---|---|
-| `stellar/soroban-examples` | `2c482d3` | 131 | 0 | 5 warn (was 7) | 0 (skipped, no root `Cargo.lock`) |
-| `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 11 warn (was 19) | 1 error |
-| `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 0 | 0 |
+| `stellar/soroban-examples` | `2c482d3` | 131 | 0 | 8 warn (was 5, first run 7) | 0 (44 crate lockfiles checked by fallback; was skipped) |
+| `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn (was 11, first run 19) | 1 error |
+| `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn (was 0) | 0 |
 
 ### BELL001: no findings in any repo
 
 `MuxedAddress` appears in one file of `soroban-examples` (`token/src/contract.rs`, `transfer(..., to_muxed: MuxedAddress)`) and in 41 files of `stellar-contracts` (library, tests and examples). No storage key built from a `MuxedAddress` was flagged. The OpenZeppelin fungible `transfer` shows the fixed pattern: it keys by `to.address()` and emits `to.id()` in the event.
 
-### BELL002: 16 warnings after the test-code skip (was 26)
+### BELL002: 24 warnings after name widening (was 16 after the test-code skip, 26 first)
 
-`soroban-examples` (5, was 7):
+`soroban-examples` (8, was 5):
 
 - `liquidity_pool/src/lib.rs:169` `deposit(to: Address)` and `:299` `withdraw(to: Address)`. Example contracts; the compatibility question applies.
 - `mint-lock/src/lib.rs:112` `mint(to: Address)`. Example contract.
 - `privacy-pools/contract/src/lib.rs:208` `withdraw(to: Address)`. Example contract.
 - `token/src/contract.rs:52` `mint(to: Address)`. Example contract. In the same file `transfer` takes `to_muxed: MuxedAddress`, so `transfer` is not flagged. `mint` rejects muxed addresses while `transfer` accepts them.
+- 3 new warnings for a destination named `from`: `fuzzing/src/lib.rs:63` `deposit` (a contract, not a trait impl; `from` is the depositor), `privacy-pools/contract/src/lib.rs:151` `deposit` and `timelock/src/lib.rs:59` `deposit`. In all three, `from` pays into the contract, so these are likely false alarms from the weaker `from` name.
 - The 2 warnings in `privacy-pools/contract/src/test.rs` (mock token in a test file) no longer appear.
 
-`stellar-contracts` (11, was 19):
+`stellar-contracts` (14, was 11):
 
-- 11 example contracts, all `mint(e, to: Address, amount: i128)`: `examples/fungible-capped/src/contract.rs:28`, `examples/fungible-governor/token/src/token.rs:23`, `examples/fungible-governor-timelock/token/src/token.rs:23`, `examples/fungible-pausable/src/contract.rs:52`, `examples/fungible-votes/src/contract.rs:20`, `examples/nft-access-control/src/contract.rs:30`, `examples/nft-enumerable/src/contract.rs:29`, `examples/nft-royalties/src/contract.rs:40`, `examples/nft-sequential-minting/src/contract.rs:25`, `examples/upgradeable/v1/src/contract.rs:29`, `examples/upgradeable/v2/src/contract.rs:58`. These examples wrap the OpenZeppelin token library. The library `transfer` takes `to: &MuxedAddress` (`packages/tokens/src/fungible/storage.rs:335`, `packages/tokens/src/rwa/storage.rs:873`) but the library `mint` takes `to: &Address` (`fungible/storage.rs:467`, `rwa/storage.rs:144`). The warnings are a real question for the library signature, not a defect in the examples.
+- 13 example contracts, all `mint(e, to: Address, ...)`: `examples/fungible-capped/src/contract.rs:28`, `examples/fungible-governor/token/src/token.rs:23`, `examples/fungible-governor-timelock/token/src/token.rs:23`, `examples/fungible-pausable/src/contract.rs:52`, `examples/fungible-votes/src/contract.rs:20`, `examples/nft-access-control/src/contract.rs:30`, `examples/nft-enumerable/src/contract.rs:29`, `examples/nft-royalties/src/contract.rs:40`, `examples/nft-sequential-minting/src/contract.rs:25`, `examples/rwa/token/src/contract.rs:101`, `examples/sac-admin-wrapper/src/contract.rs:34`, `examples/upgradeable/v1/src/contract.rs:29`, `examples/upgradeable/v2/src/contract.rs:58`. These examples wrap the OpenZeppelin token library. The library `transfer` takes `to: &MuxedAddress` (`packages/tokens/src/fungible/storage.rs:335`, `packages/tokens/src/rwa/storage.rs:873`) but the library `mint` takes `to: &Address` (`fungible/storage.rs:467`, `rwa/storage.rs:144`). The warnings are a real question for the library signature, not a defect in the examples. `rwa/token` and `sac-admin-wrapper` are new: they are trait-impl functions without `pub`, so the earlier run did not read them.
+- 1 new trait-impl warning: `examples/nft-consecutive/src/contract.rs:52` `transfer(e: &Env, from: Address, to: Address, token_id: u32)`. It takes `to` as a plain `Address`; same compatibility question.
 - The 8 warnings in mock tokens in test files (`mod test;` behind `#[cfg(test)]`) no longer appear: `examples/fungible-merkle-airdrop/src/test.rs:19` `mint`; `examples/timelock-controller/src/test.rs:343` `transfer`; `packages/governance/src/governor/test.rs:2026` `transfer`; `packages/governance/src/timelock/test.rs:420` `transfer`; `packages/governance/src/votes/test.rs:26` `mint` and `:30` `transfer`; `packages/tokens/src/vault/test.rs:34` `transfer` and `:78` `mint`.
 
-`blend-contracts` (0):
+`blend-contracts` (2, was 0):
 
-- No warning. `backstop/src/contract.rs:253` is `fn withdraw(e: Env, from: Address, pool_address: Address, amount: i128)`. It is transfer-like and takes a plain `Address`, but its destination is named `from`, so BELL002 skips it. **This is a miss by name; the 0 is not a clean bill.**
+- `backstop/src/contract.rs:253` `fn withdraw(e: Env, from: Address, pool_address: Address, amount: i128)` is now flagged. Both changes are needed for it: the function is a trait-impl method without `pub` (`#[contractimpl] impl Backstop for BackstopContract`), and its destination is named `from`. The withdrawal returns tokens to `from`, so the warning is right.
+- `backstop/src/contract.rs:215` `fn deposit(e: Env, from: Address, pool_address: Address, amount: i128)` is flagged by the same `from` rule. Here `from` is the payer, so this is likely a false alarm. The 0 from the earlier run was not a clean bill; the 2 now include one real miss caught and one false alarm.
 
 ### BELL005: 1 error, and it is intentional
 
-- `soroban-examples`: the report shows "no Cargo.lock found at or above the scanned path; soroban-sdk version checks were skipped". The repo has no root lockfile. By hand, its 44 lockfiles contain: 40 on soroban-sdk 30.0.0, 2 on 28.0.0 (`privacy-pools`, `groth16_verifier`), and 2 with no soroban-sdk (arkworks test data, a CLI signer crate). A scan of `privacy-pools` or `groth16_verifier` reads that crate's lockfile and gives no BELL005 finding; the CLI check is still skipped.
+- `soroban-examples`: no root lockfile, so the first run gave "no Cargo.lock found at or above the scanned path; soroban-sdk version checks were skipped". A re-run on 27 December 2026 with the per-crate fallback notes "no root Cargo.lock found; checked 44 crate Cargo.lock file(s) under the scanned path" and gives 0 BELL005 findings. Its 44 lockfiles contain: 40 on soroban-sdk 30.0.0, 2 on 28.0.0 (`privacy-pools`, `groth16_verifier`), and 2 with no soroban-sdk (arkworks test data, a CLI signer crate). No single lockfile holds two majors, so check 1 finds nothing. Each lockfile has one major, and the CLI check did not run. With `--stellar-cli 29.0.0` the scan gives 40 BELL005 errors, one for each lockfile on SDK 30.0.0.
 - `stellar-contracts`: **1 error** at `Cargo.lock:1`: soroban-sdk 26.1.0 and 30.0.0 in one lockfile. The 26.1.0 side comes from `examples/upgradeable/v1/Cargo.toml`, which pins `soroban-sdk = "=26.1.0"` and `stellar-* = "=0.7.2"` on purpose. The comment in that file says it stands for a token deployed before the total supply moved out of instance storage, and `v2` migrates it. All other packages use 30.0.0. **The finding is correct for the lockfile, but it is a planned fixture for an upgrade demo, not a migration defect.** A scan of a subfolder such as `examples/upgradeable/v2` finds the same root lockfile and reports the same error.
 - `blend-contracts`: `Cargo.lock` has soroban-sdk 20.5.0 only. One major, and no verified minimum-CLI row for SDK 20, so no finding. This does not say that SDK 20 works with every CLI.
 
 ### What to remember from this review
 
-1. BELL002 used to flag test mocks: 10 of 26 warnings in the first run (`soroban-examples` 2, `stellar-contracts` 8). After the test-code skip, the re-run gives 16 warnings and none come from test code.
-2. BELL002 flags wrappers of a plain-`Address` library function: the 11 example `mint` warnings in `stellar-contracts`.
+1. BELL002 used to flag test mocks: 10 of 26 warnings in the first run (`soroban-examples` 2, `stellar-contracts` 8). After the test-code skip, the re-run gave 16 warnings with none from test code. After trait-impl reading and the weaker name tier, the re-run gives 24 warnings.
+2. BELL002 flags wrappers of a plain-`Address` library function: the 13 example `mint` warnings in `stellar-contracts`.
 3. BELL005 flags an intentional old crate in a workspace: the only BELL005 error (`stellar-contracts` `examples/upgradeable/v1`).
-4. Repo-level BELL005 is skipped when lockfiles live per crate (`soroban-examples`): scan each crate.
-5. A 0 from BELL002 is not proof: `blend-contracts` `backstop::withdraw` takes `from: Address` and was missed.
+4. Repos with one lockfile per crate (`soroban-examples`, 44 lockfiles) are checked per crate at repo level by the BELL005 fallback. Mixed majors are only flagged inside one lockfile, and the CLI check runs once per crate lockfile.
+5. A 0 from BELL002 is not proof of no destination gaps. `blend-contracts` `backstop::withdraw` was missed before, and is now flagged. The weaker `from` name also adds likely false alarms on payer functions: 3 in `soroban-examples` and 1 in `blend-contracts`.
 6. BELL005 has no verdict for soroban-sdk 20.5.0 (`blend-contracts`), and the "CLI too old" check did not run in this review.
+7. BELL002 now reads trait-impl contract functions without `pub`, which added 3 real warnings in `stellar-contracts` and 2 in `blend-contracts`.
