@@ -71,3 +71,21 @@ fn invalid_chain_contract_id_is_a_usage_error() {
         .code(2)
         .stderr(predicate::str::contains("invalid contract ID"));
 }
+
+#[test]
+fn chain_without_contract_or_wasm_is_a_usage_error() {
+    cargo_bin_cmd!("bellcheck")
+        .arg("chain")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("give a contract ID"));
+}
+
+#[test]
+fn chain_with_missing_wasm_file_is_a_usage_error() {
+    cargo_bin_cmd!("bellcheck")
+        .args(["chain", "--wasm", "/definitely/not/here.wasm"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("could not read"));
+}

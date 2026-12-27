@@ -10,7 +10,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - No auto-fix, no AI analysis, no formal verification.
 - It never builds or runs the code it scans, and it makes no network calls.
 - No HTML report yet.
-- `chain` reads a deployed contract spec only for Wasm contracts. Stellar Asset contracts and external executable references stop with an error message.
+- A Stellar Asset Contract has a fixed, network-defined interface and no Wasm spec, so `chain` stops with an error message for it. Wasm contracts and external executable references are checked.
 
 ## Rule limits
 
@@ -30,6 +30,14 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - Only `#[contractimpl]` blocks are read. Free helper functions that take an `Address` are not flagged. Methods in a `#[contractimpl]` trait impl (`impl Trait for Type`) are read too, even without `pub`.
 - Test code is skipped by file name and attribute. A file named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`, a file under a `tests` directory, and an impl block behind `#[cfg(test)]` are not checked. A mock contract in a file with another name, or an inline test module that is not behind `#[cfg(test)]`, is still flagged. A `#[cfg(test)] mod tests { ... }` block is not read because the rule reads top-level impl blocks only.
 
+### BELL003 muxed-id-assumes-account
+
+- This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`). An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy).
+- Skipping all struct field values also skips an `.id()` stored inside a struct that is not an event, such as a stored balance record. That use gets no prompt.
+- Tracking is per function and by variable name, like BELL001. A `MuxedAddress` stored in a struct field, returned from a helper, or passed through a function call is not tracked.
+- It cannot tell whether the code assumes the base is an account. It can only point at the `id()` read for a human check.
+- Test files and `#[cfg(test)]` impl blocks are skipped.
+
 ### BELL004 custom-account-external-ref
 
 - Reads only `__check_auth` functions in `#[contractimpl]` blocks. If `__check_auth` calls a helper that matches on the executable, the missing arm in the helper is not seen.
@@ -41,9 +49,10 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 - Reads only the function spec from the deployed Wasm. Helper functions, private functions and code that is not exported in the spec are not checked.
 - Needs network access to a Stellar RPC endpoint. It is the only command that makes network calls. It sends no keys and changes nothing.
-- Works on Wasm contracts only. A Stellar Asset Contract has no Wasm spec. An external executable reference points to a storage entry owned by another contract; the command stops with an error instead of resolving it.
+- Reads a deployed Wasm contract or an external executable reference (it follows the owner contract's persistent tag entry to the Wasm hash). A Stellar Asset Contract has no Wasm spec, so the command stops with an error message.
+- `--wasm <FILE>` checks a local Wasm file with no network access. It reads the same `contractspecv0` section.
 - The spec keeps the input names and types from the source, so the same name-based limits as BELL002 apply. It does not prove that the deployed Wasm matches the repository source.
-- Findings have no file location and cannot show a source line.
+- Findings have no file location unless `--source <PATH>` is given. With `--source`, the rule matches the function and parameter name to the local source and adds a file and line. A function or parameter that does not match the source by name keeps no location.
 
 ### BELL005 sdk-cli-mismatch
 
@@ -63,6 +72,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ## False-alarm notes
 
+- **BELL003 flags correct event helper code.** It flags `.id()` passed to a helper function call, such as the recommended event helper `emit_transfer(..., to.id(), ...)`. The direct event struct field `to_muxed_id: to.id()` is not flagged. The message says review prompt, the confidence is low, and the fix hint explains when no change is needed.
 - **BELL002 used to flag test mocks.** A mock token in a test file looked the same as a deployed contract. The rule now skips test files and `#[cfg(test)]` code. The first public review run gave 26 BELL002 warnings, 10 of them test-only mocks. After the test-code skip it gave 16 warnings and skipped all 10 test mocks. After later rule changes it gives 24 warnings (see the review below).
 - **BELL002 flags `from` in payer functions.** A deposit that takes `from: Address` uses `from` as the source. The rule flags it because `from` is also the account name on `blend-contracts` `backstop::withdraw`, where the tokens go back to `from`. The three `deposit(from: Address)` findings in `soroban-examples` and the one in `blend-contracts` are likely false alarms.
 - **BELL002 flags wrappers of a library function.** An example `mint(to: Address)` can follow a library `mint(e, to: &Address, ...)`, so the example cannot change alone.
@@ -71,13 +81,13 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ## Public repository review (27 December 2026)
 
-Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this. The first Bellcheck run gave 26 BELL002 warnings, 10 of them test-only mocks. BELL002 was then changed to skip test files and `#[cfg(test)]` code. The three repos were cloned again at the same commits and scanned again with the same command. The table shows the re-run counts. The 10 test-mock warnings are gone; the 16 remaining warnings are unchanged. BELL005 was re-run on `soroban-examples` after the per-crate lockfile fallback was added; see the BELL005 section. BELL002 was re-run on all three repos after it started to read trait-impl contract functions and to match weaker destination names (`from`, `user`, `account`); the table shows that re-run. BELL001 and BELL004 returned 0 in all three repos. BELL004 was added on 27 December 2026 and the three repos were scanned again at the same commits with the same command.
+Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this. The first Bellcheck run gave 26 BELL002 warnings, 10 of them test-only mocks. BELL002 was then changed to skip test files and `#[cfg(test)]` code. The three repos were cloned again at the same commits and scanned again with the same command. The table shows the re-run counts. The 10 test-mock warnings are gone; the 16 remaining warnings are unchanged. BELL005 was re-run on `soroban-examples` after the per-crate lockfile fallback was added; see the BELL005 section. BELL002 was re-run on all three repos after it started to read trait-impl contract functions and to match weaker destination names (`from`, `user`, `account`); the table shows that re-run. BELL001 and BELL004 returned 0 in all three repos. BELL004 was added on 27 December 2026 and the three repos were scanned again at the same commits with the same command. BELL003 was added later the same day and the three repos were scanned again: 3 review prompts in total, all benign (see the BELL003 section).
 
-| Repository | Commit | Files | BELL001 | BELL002 | BELL004 | BELL005 |
-|---|---|---|---|---|---|---|
-| `stellar/soroban-examples` | `2c482d3` | 131 | 0 | 8 warn (was 5, first run 7) | 0 | 0 (44 crate lockfiles checked by fallback; was skipped) |
-| `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn (was 11, first run 19) | 0 | 1 error |
-| `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn (was 0) | 0 | 0 |
+| Repository | Commit | Files | BELL001 | BELL002 | BELL003 | BELL004 | BELL005 |
+|---|---|---|---|---|---|---|---|
+| `stellar/soroban-examples` | `2c482d3` | 131 | 0 | 8 warn (was 5, first run 7) | 0 | 0 | 0 (44 crate lockfiles checked by fallback; was skipped) |
+| `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn (was 11, first run 19) | 3 warn | 0 | 1 error |
+| `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn (was 0) | 0 | 0 | 0 |
 
 ### BELL001: no findings in any repo
 
@@ -105,6 +115,14 @@ Bellcheck was run on three public Soroban repositories. Each clone was a shallow
 - `backstop/src/contract.rs:253` `fn withdraw(e: Env, from: Address, pool_address: Address, amount: i128)` is now flagged. Both changes are needed for it: the function is a trait-impl method without `pub` (`#[contractimpl] impl Backstop for BackstopContract`), and its destination is named `from`. The withdrawal returns tokens to `from`, so the warning is right.
 - `backstop/src/contract.rs:215` `fn deposit(e: Env, from: Address, pool_address: Address, amount: i128)` is flagged by the same `from` rule. Here `from` is the payer, so this is likely a false alarm. The 0 from the earlier run was not a clean bill; the 2 now include one real miss caught and one false alarm.
 
+### BELL003: 3 review prompts, all benign
+
+- `stellar-contracts` (3): `packages/tokens/src/fungible/storage.rs:338` and `packages/tokens/src/rwa/storage.rs:901` pass `to.id()` to an event helper `emit_transfer`; `examples/rwa/token/src/contract.rs:83` checks `to.id().is_some()` and rejects muxed destinations as an explicit policy. None assumes the base is an account.
+- `soroban-examples` (0): the one `.id()` read, `token/src/contract.rs:135`, is the event struct field `to_muxed_id: to_muxed.id()`, which the rule does not flag.
+- `blend-contracts` (0): the repo uses an older SDK and does not read `MuxedAddress::id()`.
+
+This shows the limit of the rule: the event struct field is silent, the event helper call is a prompt, and a human decides. In these repos the signal is low, and the rule says so with low confidence.
+
 ### BELL004: no findings in any repo
 
 None of the three repos had a `__check_auth` that handles contract creation and inspects the executable without an `ExternalRef` name. Most contracts in these repos run on SDK 30, where the SDK type already has the arm, or they do not authorize contract creation. A repo on an older SDK with its own `ContractExecutable` match is the case to test; `OpenZeppelin/stellar-contracts` issue #865 shows that shape before the SDK 30 update.
@@ -125,3 +143,5 @@ None of the three repos had a `__check_auth` that handles contract creation and 
 6. BELL005 has no verdict for soroban-sdk 20.5.0 (`blend-contracts`), and the "CLI too old" check did not run in this review.
 7. BELL002 now reads trait-impl contract functions without `pub`, which added 3 real warnings in `stellar-contracts` and 2 in `blend-contracts`.
 8. BELL004 returned 0 on these three repos. That is a fair result (they use SDK 30), not proof that old custom accounts are safe. BELL002C was checked against the two deployed BELL002 fixtures, not against these repos.
+9. BELL003 returned 3 review prompts, all benign. A rule on `id()` reads cannot separate events from account logic, so treat it as a checklist item with low confidence. The event struct field is skipped; `id()` passed to a helper call is not.
+10. BELL002C works offline with `--wasm <FILE>` and can add source lines with `--source <PATH>`. External executable references are resolved because they point to a Wasm contract. A Stellar Asset Contract has no Wasm spec and is not checked.

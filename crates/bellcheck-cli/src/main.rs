@@ -37,7 +37,7 @@ struct Cli {
 enum Command {
     /// Scan a Soroban crate or workspace (static, offline, no keys)
     Scan(ScanArgs),
-    /// Read a deployed contract spec over Stellar RPC and check it (BELL002C, network)
+    /// Check a contract spec with BELL002C, from Stellar RPC or a local Wasm file
     Chain(ChainArgs),
 }
 
@@ -61,8 +61,14 @@ struct ScanArgs {
 
 #[derive(Args)]
 struct ChainArgs {
-    /// Deployed contract ID (C...)
-    contract_id: String,
+    /// Deployed contract ID (C...). Not needed with --wasm
+    contract_id: Option<String>,
+    /// Local Wasm file to check instead of a deployed contract (no network)
+    #[arg(long, value_name = "FILE")]
+    wasm: Option<PathBuf>,
+    /// Source tree used to add file and line to findings
+    #[arg(long, value_name = "PATH")]
+    source: Option<PathBuf>,
     /// Stellar RPC URL
     #[arg(long, value_name = "URL", default_value = DEFAULT_RPC_URL)]
     rpc_url: String,
@@ -130,24 +136,93 @@ fn run(cli: Cli) -> Result<u8, CliError> {
 }
 
 fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
-    let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
-    let (fetched, findings, function_count) =
-        bellcheck_chain::check_contract(&rpc, &args.contract_id).map_err(|err| match err {
-            bellcheck_chain::Error::InvalidContractId { .. } => CliError::Usage(err.to_string()),
-            other => CliError::Internal(other.to_string()),
-        })?;
+    if args.contract_id.is_none() && args.wasm.is_none() {
+        return Err(CliError::Usage(
+            "give a contract ID (C...) or --wasm <FILE>".to_string(),
+        ));
+    }
+    let source_project = match &args.source {
+        Some(path) => {
+            if !path.exists() {
+                return Err(CliError::Usage(format!(
+                    "source path not found: {}",
+                    path.display()
+                )));
+            }
+            Some(Project::load(path, None).map_err(|err| CliError::Internal(err.to_string()))?)
+        }
+        None => None,
+    };
+    let map_error = |err: bellcheck_chain::Error| match err {
+        bellcheck_chain::Error::InvalidContractId { .. } => CliError::Usage(err.to_string()),
+        other => CliError::Internal(other.to_string()),
+    };
+    let (target_kind, target_value, label, wasm_hash, executable, findings, function_count) =
+        match (&args.contract_id, &args.wasm) {
+            (_, Some(wasm_path)) => {
+                let wasm = fs::read(wasm_path).map_err(|err| {
+                    CliError::Usage(format!("could not read {}: {err}", wasm_path.display()))
+                })?;
+                let label = wasm_path.display().to_string();
+                let (findings, function_count) =
+                    bellcheck_chain::check_wasm(&wasm, &label, source_project.as_ref())
+                        .map_err(map_error)?;
+                let value = args.contract_id.clone().unwrap_or_else(|| label.clone());
+                let kind = if args.contract_id.is_some() {
+                    "contract"
+                } else {
+                    "wasm"
+                };
+                (
+                    kind,
+                    value,
+                    label,
+                    None,
+                    "local Wasm file".to_string(),
+                    findings,
+                    function_count,
+                )
+            }
+            (Some(contract_id), None) => {
+                let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
+                let (fetched, findings, function_count) =
+                    bellcheck_chain::check_contract(&rpc, contract_id, source_project.as_ref())
+                        .map_err(map_error)?;
+                (
+                    "contract",
+                    contract_id.clone(),
+                    contract_id.clone(),
+                    Some(fetched.wasm_hash),
+                    fetched.executable,
+                    findings,
+                    function_count,
+                )
+            }
+            (None, None) => unreachable!("checked above"),
+        };
     let started_at = now_rfc3339().map_err(CliError::Internal)?;
-    let notes = vec![
-        format!("BELL002C: read {function_count} function(s) from the deployed contract spec."),
-        format!("Wasm hash: {}", fetched.wasm_hash),
-        "BELL002C reads spec types and input names only. Source code and helper functions are not read."
-            .to_string(),
+    let mut notes = vec![
+        format!("BELL002C: read {function_count} function(s) from the contract spec of {label}."),
+        format!("Executable: {executable}"),
     ];
+    if let Some(hash) = wasm_hash {
+        notes.push(format!("Wasm hash: {hash}"));
+    }
+    match &args.source {
+        Some(path) => notes.push(format!(
+            "Source locations matched under {}. Functions or parameters not found in source have no location.",
+            path.display()
+        )),
+        None => notes.push(
+            "BELL002C reads spec types and input names only. Pass --source <PATH> to add source file and line."
+                .to_string(),
+        ),
+    }
     let report = build_report(
         findings,
         Target {
-            kind: "contract".to_string(),
-            value: args.contract_id.clone(),
+            kind: target_kind.to_string(),
+            value: target_value,
         },
         env!("CARGO_PKG_VERSION").to_string(),
         started_at,

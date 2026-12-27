@@ -19,7 +19,7 @@ use stellar_xdr::{
 use bellcheck_core::rules::bell002c_chain_plain_address_destination::{
     check_spec, SpecFunction, SpecInput,
 };
-use bellcheck_core::Finding;
+use bellcheck_core::{Finding, Project};
 
 /// Errors from chain mode.
 #[derive(Debug, thiserror::Error)]
@@ -54,8 +54,8 @@ pub enum Error {
         /// Contract ID.
         contract_id: String,
     },
-    /// The executable type cannot be checked from a Wasm spec.
-    #[error("contract {contract_id} uses {executable}; only Wasm contracts can be checked")]
+    /// The contract executable is not Wasm and is not an external reference.
+    #[error("contract {contract_id} uses {executable}; there is no Wasm spec to check")]
     UnsupportedExecutable {
         /// Contract ID.
         contract_id: String,
@@ -77,6 +77,8 @@ pub struct FetchedContract {
     pub wasm_hash: String,
     /// Wasm bytecode.
     pub wasm: Vec<u8>,
+    /// How the instance names its executable, for the report notes.
+    pub executable: String,
 }
 
 /// A JSON-RPC client for one Stellar RPC URL.
@@ -171,19 +173,53 @@ impl RpcClient {
                 message: "contract data value is not a contract instance".to_string(),
             });
         };
-        let hash = match executable {
-            ContractExecutable::Wasm(hash) => hash,
+        let (hash, executable_kind) = match executable {
+            ContractExecutable::Wasm(hash) => (hash, "Wasm".to_string()),
             ContractExecutable::StellarAsset => {
                 return Err(Error::UnsupportedExecutable {
                     contract_id: contract_id.to_string(),
                     executable: "the built-in Stellar Asset Contract".to_string(),
                 });
             }
-            ContractExecutable::ExternalRef(_) => {
-                return Err(Error::UnsupportedExecutable {
-                    contract_id: contract_id.to_string(),
-                    executable: "an external executable reference".to_string(),
+            ContractExecutable::ExternalRef(reference) => {
+                let ScAddress::Contract(ContractId(Hash(owner))) = &reference.executable_owner
+                else {
+                    return Err(Error::UnsupportedExecutable {
+                        contract_id: contract_id.to_string(),
+                        executable:
+                            "an external executable reference owned by a non-contract address"
+                                .to_string(),
+                    });
+                };
+                let tag_key = LedgerKey::ContractData(LedgerKeyContractData {
+                    contract: reference.executable_owner.clone(),
+                    key: ScVal::ExecutableTag(reference.tag.clone()),
+                    durability: ContractDataDurability::Persistent,
                 });
+                let tag_entry = self.get_ledger_entry(tag_key)?.ok_or_else(|| Error::Rpc {
+                    message: "external executable reference entry not found".to_string(),
+                })?;
+                let LedgerEntryData::ContractData(tag_data) = tag_entry else {
+                    return Err(Error::Rpc {
+                        message: "reference entry is not contract data".to_string(),
+                    });
+                };
+                let ScVal::Bytes(bytes) = tag_data.val else {
+                    return Err(Error::Rpc {
+                        message: "reference entry does not hold a Wasm hash".to_string(),
+                    });
+                };
+                let bytes = bytes.to_vec();
+                let Ok(hash_bytes) = <[u8; 32]>::try_from(bytes.as_slice()) else {
+                    return Err(Error::Rpc {
+                        message: "reference entry does not hold a 32-byte Wasm hash".to_string(),
+                    });
+                };
+                let owner_id = Contract(*owner).to_string();
+                (
+                    Hash(hash_bytes),
+                    format!("ExternalRef from owner {owner_id}"),
+                )
             }
         };
         let wasm_hash = hex(&hash.0);
@@ -199,6 +235,7 @@ impl RpcClient {
         Ok(FetchedContract {
             wasm_hash,
             wasm: code.to_vec(),
+            executable: executable_kind,
         })
     }
 }
@@ -309,13 +346,24 @@ pub fn spec_functions(entries: &[ScSpecEntry]) -> Vec<SpecFunction> {
 pub fn check_contract(
     rpc: &RpcClient,
     contract_id: &str,
+    source: Option<&Project>,
 ) -> Result<(FetchedContract, Vec<Finding>, usize), Error> {
     let fetched = rpc.fetch_contract(contract_id)?;
-    let entries = spec_from_wasm(&fetched.wasm)?;
+    let (findings, function_count) = check_wasm(&fetched.wasm, contract_id, source)?;
+    Ok((fetched, findings, function_count))
+}
+
+/// Run BELL002C on local Wasm bytes, with no network access.
+pub fn check_wasm(
+    wasm: &[u8],
+    label: &str,
+    source: Option<&Project>,
+) -> Result<(Vec<Finding>, usize), Error> {
+    let entries = spec_from_wasm(wasm)?;
     let functions = spec_functions(&entries);
     let function_count = functions.len();
-    let findings = check_spec(contract_id, &functions);
-    Ok((fetched, findings, function_count))
+    let findings = check_spec(label, &functions, source);
+    Ok((findings, function_count))
 }
 
 /// Encode bytes as standard base64. Used by tests and the CLI.

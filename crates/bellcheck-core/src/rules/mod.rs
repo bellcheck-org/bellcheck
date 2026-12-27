@@ -28,6 +28,7 @@ pub trait ProjectRule {
 pub mod bell001_muxed_storage_key;
 pub mod bell002_plain_address_destination;
 pub mod bell002c_chain_plain_address_destination;
+pub mod bell003_muxed_id_assumes_account;
 pub mod bell004_custom_account_external_ref;
 pub mod bell005_sdk_cli_mismatch;
 
@@ -36,6 +37,7 @@ pub fn file_rules() -> Vec<Box<dyn Rule>> {
     vec![
         Box::new(bell001_muxed_storage_key::Bell001MuxedStorageKey),
         Box::new(bell002_plain_address_destination::Bell002PlainAddressDestination),
+        Box::new(bell003_muxed_id_assumes_account::Bell003MuxedIdAssumesAccount),
         Box::new(bell004_custom_account_external_ref::Bell004CustomAccountExternalRef),
     ]
 }
@@ -76,7 +78,7 @@ mod tests {
         let ids: Vec<&str> = all_rule_meta().iter().map(|meta| meta.id).collect();
         assert_eq!(
             ids,
-            vec!["BELL001", "BELL002", "BELL002C", "BELL004", "BELL005"]
+            vec!["BELL001", "BELL002", "BELL002C", "BELL003", "BELL004", "BELL005"]
         );
         assert!(rule_meta("BELL001").is_some());
         assert!(rule_meta("BELL999").is_none());
