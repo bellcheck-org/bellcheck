@@ -96,11 +96,13 @@ Bellcheck is a narrow migration checker, not a security scanner. `scan` reads so
 - `scripts/`: `demo.sh` (offline) and `deploy-fixtures.sh` (testnet).
 - `docs/`: `RULES.md`, `LIMITS.md`, `EVIDENCE.md`.
 
-## The organization
+## Contributing
 
-- [`bellcheck`](https://github.com/bellcheck-org/bellcheck) (this repository): the tool, its fixtures, and the recorded evidence. One clone runs the whole demo.
-- [`bellcheck-fixtures`](https://github.com/bellcheck-org/bellcheck-fixtures): a standalone copy of the fixture contracts, the deploy script and `docs/EVIDENCE.md`, for readers who want the "runs on Stellar" proof without the tool. The source of truth is this repository.
-- [`bellcheck-action`](https://github.com/bellcheck-org/bellcheck-action): published GitHub Action that runs Bellcheck in CI, uploads SARIF to GitHub code scanning, and returns the Bellcheck exit code. See its README for a one-line workflow.
+Start with the [contributor guide](CONTRIBUTING.md). Each repository owns a different part of the migration check.
+
+- [bellcheck](https://github.com/bellcheck-org/bellcheck) owns the scanner, reports, rule definitions and limits. It includes a snapshot of the contracts and evidence for the offline demo.
+- [bellcheck-fixtures](https://github.com/bellcheck-org/bellcheck-fixtures) owns the Soroban contracts, deployment script and testnet evidence. Submit contract changes there first.
+- [bellcheck-action](https://github.com/bellcheck-org/bellcheck-action) owns the reusable GitHub Action and CI examples.
 
 ## Public repository review
 
