@@ -101,8 +101,13 @@ impl Rule for Bell002PlainAddressDestination {
                     if !destination_names.contains(&param_name.as_str()) {
                         continue;
                     }
+                    let trait_note = if impl_block.trait_.is_some() {
+                        " The signature comes from a trait, so the trait must change too."
+                    } else {
+                        ""
+                    };
                     let message = format!(
-                        "`{function_name}` takes `{param_name}` as a plain `Address`. The host rejects `W` (muxed contract) and `M` (muxed account) addresses. This is a compatibility warning: if the function should accept muxed addresses, take `MuxedAddress` instead."
+                        "Review prompt (compatibility, not a bug): `{function_name}` takes `{param_name}` as a plain `Address`, so the host rejects `W` (muxed contract) and `M` (muxed account) addresses. Check by hand whether this parameter should accept muxed addresses; if yes, take `MuxedAddress` instead.{trait_note}"
                     );
                     out.push(Finding::from_meta(
                         &META,
@@ -156,7 +161,8 @@ impl Vault {
         assert_eq!(finding.confidence, Confidence::Medium);
         assert!(finding.message.contains("`deposit`"));
         assert!(finding.message.contains("`to`"));
-        assert!(finding.message.contains("compatibility warning"));
+        assert!(finding.message.contains("Review prompt"));
+        assert!(finding.message.contains("not a bug"));
         let location = finding.location.as_ref().expect("location");
         assert_eq!(location.line, 9);
         assert_eq!(location.file.to_string_lossy(), "src/lib.rs");
@@ -279,8 +285,10 @@ impl Nft for NftContract {
 "#,
         );
         assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("Review prompt"));
         assert!(findings[0].message.contains("`transfer`"));
         assert!(findings[0].message.contains("`to`"));
+        assert!(findings[0].message.contains("comes from a trait"));
     }
 
     #[test]

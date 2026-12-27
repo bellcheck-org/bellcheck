@@ -30,21 +30,41 @@ pub fn scan(project: &Project, options: &ScanOptions) -> ScanReport {
         rule.check_project(project, &mut findings);
     }
     sort_findings(&mut findings);
-    let summary = summarize(&findings, project.files.len());
+    build_report(
+        findings,
+        Target {
+            kind: "path".to_string(),
+            value: project.root.display().to_string(),
+        },
+        options.tool_version.clone(),
+        options.started_at.clone(),
+        build_notes(project),
+        project.files.len(),
+    )
+}
+
+/// Build a report from findings and notes. Used by the path scan and by chain mode.
+pub fn build_report(
+    mut findings: Vec<Finding>,
+    target: Target,
+    tool_version: String,
+    started_at: String,
+    notes: Vec<String>,
+    files_scanned: usize,
+) -> ScanReport {
+    sort_findings(&mut findings);
+    let summary = summarize(&findings, files_scanned);
     ScanReport {
         schema_version: SCHEMA_VERSION,
         tool: ToolInfo {
             name: "bellcheck".to_string(),
-            version: options.tool_version.clone(),
+            version: tool_version,
         },
-        target: Target {
-            kind: "path".to_string(),
-            value: project.root.display().to_string(),
-        },
-        started_at: options.started_at.clone(),
+        target,
+        started_at,
         findings,
         summary,
-        notes: build_notes(project),
+        notes,
         limits: KNOWN_LIMITS
             .iter()
             .map(|limit| (*limit).to_string())

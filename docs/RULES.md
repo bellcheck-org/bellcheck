@@ -68,7 +68,7 @@ impl Vault {
 - **Kind:** per-file rule over `#[contractimpl]` blocks, both inherent impls and trait impls. Test code is skipped.
 - **What it flags:** a `pub fn` (or a trait-impl method without `pub`) whose name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and that has a destination parameter typed as plain `Address`. Destination names have two tiers: strong names (`to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) are always checked; weaker names (`from`, `user`, `account`) are checked only when the function has no strong destination name and takes no `MuxedAddress` parameter.
 - **Why:** Protocol 30. A function declared with a plain `Address` rejects a `W` (muxed contract) address. A function declared with `MuxedAddress` accepts both plain and muxed addresses.
-- **This is a compatibility warning, not a bug.** A contract that never wants muxed addresses needs no change. Treat each finding as a question: should this function accept deposits to `W` addresses?
+- **This is a review prompt, not a bug.** The message starts with "Review prompt (compatibility, not a bug)". A contract that never wants muxed addresses needs no change. Treat each finding as a question: should this function accept deposits to `W` addresses? When the function is a trait-impl method, the message notes that the signature comes from the trait.
 - **Fix:** if yes, change the destination parameter to `MuxedAddress`, use `to.address()` for the address that holds the balance or authorizes, and publish `to.id()` in events. If no, ignore the finding.
 
 Flagged:
@@ -112,6 +112,42 @@ impl Vault {
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
   - Soroban Rust SDK v30 post: <https://stellar.org/blog/developers/soroban-rust-sdk-v30>
 
+### BELL004 custom-account-external-ref
+
+- **Severity:** warn. **Confidence:** medium.
+- **Kind:** per-file rule over `__check_auth` functions in `#[contractimpl]` blocks, inherent or trait impl. Test code is skipped.
+- **What it flags:** a `__check_auth` function whose body names a contract-creation context (`CreateContractHostFn`, `CreateContractWithCtorHostFn` or `CreateContract`), inspects an executable (`ContractExecutable` or an `executable` field), and has no `ExternalRef` anywhere in the body.
+- **Why:** Protocol 28 "Adapter" (CAP-85). When a custom account authorizes contract creation, the host passes a `ContractExecutable` that can now be `ContractExecutable::ExternalRef`. Code built with an older SDK panics when it unpacks that variant. A match on `ContractExecutable` needs an arm for `ExternalRef`.
+- **Fix:** add a match arm for `ContractExecutable::ExternalRef` and decide whether the account authorizes deployments from an executable reference. An account that rejects all contract-creation contexts is not flagged.
+
+Flagged:
+
+```rust
+#[contractimpl]
+impl CustomAccountInterface for Account {
+    type Signature = ();
+    type Error = Error;
+
+    fn __check_auth(env: Env, payload: Hash<32>, signature: (), auth_contexts: Vec<Context>) -> Result<(), Error> {
+        for context in auth_contexts.iter() {
+            if let Context::CreateContractHostFn(create) = context {
+                // BELL004: no arm for ContractExecutable::ExternalRef.
+                match create.executable {
+                    ContractExecutable::Wasm(_) => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}
+```
+
+- **Not flagged:** an `__check_auth` with an `ExternalRef` arm; an `__check_auth` that rejects all contract-creation contexts; an `__check_auth` that does not inspect the executable; helper functions that `__check_auth` calls; test code.
+- **Testnet proof:** none. There is no on-chain fixture for BELL004. It is proven by unit tests and the SDK v28 migration note.
+- **Sources:**
+  - Adapter, Protocol 28 upgrade guide: <https://stellar.org/blog/developers/adapter-protocol-28-upgrade-guide>
+  - Soroban Rust SDK v28 release notes: <https://github.com/stellar/rs-soroban-sdk/releases/tag/v28.0.0>
+
 ### BELL005 sdk-cli-mismatch
 
 - **Severity:** error. **Confidence:** high.
@@ -131,24 +167,26 @@ impl Vault {
   - Soroban Rust SDK v28 release notes: <https://github.com/stellar/rs-soroban-sdk/releases/tag/v28.0.0>
   - Contract setup (CLI vs SDK rule): <https://developers.stellar.org/docs/build/smart-contracts/getting-started/setup>
 
+### BELL002C chain-plain-address-destination
+
+- **Severity:** warn. **Confidence:** medium.
+- **Kind:** chain rule, run by `bellcheck chain <contract-id>`. Needs network access to Stellar RPC. Read-only; no keys.
+- **What it flags:** the same function and destination name rules as BELL002, applied to the function spec read from a deployed Wasm contract. A transfer-like function with a plain `Address` destination is flagged. Strong destination names are always checked; weaker names (`from`, `user`, `account`) only when the function has no strong destination name and no `MuxedAddress` input.
+- **Why:** same as BELL002. The source code may not be public, or may differ from the deployed Wasm. The spec shows the real input names and types.
+- **Fix:** if the contract should accept muxed addresses, change the destination parameter to `MuxedAddress` in the source and redeploy. If not, no change is needed.
+- **Reads:** `getLedgerEntries` for the contract instance entry, then the contract code entry, then the `contractspecv0` custom section. Report notes show the Wasm hash and the number of functions read. The finding has no file location.
+- **Not flagged:** a `MuxedAddress` destination; functions that are not transfer-like; helpers called by the contract; Stellar Asset contracts and external executable references (the command stops with an error message).
+- **Testnet proof:** `docs/EVIDENCE.md`, section "BELL002C deployed-contract check", on `bell002_broken` (1 warning) and `bell002_fixed` (0 findings).
+- **Sources:**
+  - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
+  - Soroban Rust SDK v30 post: <https://stellar.org/blog/developers/soroban-rust-sdk-v30>
+
 ## Deferred rules (after the POC)
-
-### BELL004 custom-account-missing-external-ref
-
-- **Severity:** warn (planned). **Confidence:** medium (planned). CAP-85.
-- **What it will flag:** a custom account's `__check_auth` that parses the authorization context and matches the create-contract case, but has no arm for the external executable type (`CONTRACT_EXECUTABLE_EXTERNAL_REF`, to verify).
-- **Why:** Protocol 28. Custom account contracts that parse the authorization context and are not updated for the new external executable type cannot authorize contract creation that uses an external executable reference. Narrow: only that case.
-- **Sources:** Adapter, Protocol 28 upgrade guide: <https://stellar.org/blog/developers/adapter-protocol-28-upgrade-guide>
 
 ### BELL003 muxed-id-assumes-account
 
 - **Severity:** warn (planned). **Confidence:** low (planned). CAP-84.
 - **What it will flag:** code that reads `MuxedAddress::id()` and treats the base address as an account.
 - **Why:** In SDK 30, a muxed address with an id may be a muxed contract. Use `MuxedAddress::address()` for the address that holds a balance or authorizes.
+- **Status:** not built. A static check from names alone would be guesswork.
 - **Sources:** Soroban Rust SDK v30 release notes: <https://github.com/stellar/rs-soroban-sdk/releases/tag/v30.0.0>
-
-### BELL002C chain-plain-address-destination
-
-- **Severity:** warn (planned). **Confidence:** medium (planned). CAP-84.
-- **What it will flag:** BELL002 run on a deployed contract's spec, read from Stellar RPC with the new `chain` subcommand.
-- **Why:** The same compatibility question, for contracts without public source.

@@ -4,7 +4,7 @@ A migration checker for Soroban contracts on Stellar Protocol 28 (Adapter) and P
 
 Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and the new SDK and CLI build rules. It tells you before the contract ships.
 
-> **Status:** POC in progress for Stellar Hacks: Full Orbit (submission 29 December 2026). All three POC rules (BELL001, BELL002, BELL005), the scan engine, text/JSON/SARIF output, the CLI and the four fixture contracts are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results. Everything below describes the POC scope.
+> **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Five rules are in place: BELL001, BELL002, BELL005 and the add-on rules BELL004 and BELL002C. The scan engine, chain mode, text/JSON/SARIF output, the CLI, the four fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
 
 ## Who it is for
 
@@ -19,12 +19,14 @@ Not for end users, merchants, or general security audits.
 | ID | Name | Severity | Confidence | What it flags |
 |---|---|---|---|---|
 | BELL001 | muxed-storage-key | error | high | A `MuxedAddress` value used as a storage key. The host traps. |
-| BELL002 | plain-address-destination | warning | medium | A transfer-like function that takes its destination as a plain `Address`, so it rejects `W` and `M` addresses. This is a compatibility warning, not a bug. |
+| BELL002 | plain-address-destination | warning | medium | A transfer-like function that takes its destination as a plain `Address`, so it rejects `W` and `M` addresses. This is a review prompt, not a bug. |
+| BELL004 | custom-account-external-ref | warning | medium | A custom account `__check_auth` that handles contract creation but has no `ContractExecutable::ExternalRef` arm (CAP-85). |
 | BELL005 | sdk-cli-mismatch | error | high | Two soroban-sdk major versions in `Cargo.lock`, or a soroban-sdk that needs a newer `stellar-cli` than the one you have. |
+| BELL002C | chain-plain-address-destination | warning | medium | BELL002 run on a deployed contract's spec over Stellar RPC (`bellcheck chain <contract-id>`). |
 
 Every finding has a rule ID, severity, confidence, file and line, a message, a fix hint and a link to the official source. Full rule reference: [`docs/RULES.md`](docs/RULES.md).
 
-BELL003, BELL004 and the deployed-contract check are listed in [`PRD.md`](PRD.md) as post-POC work.
+BELL003 (muxed id treated as an account) is low-confidence and is listed in [`PRD.md`](PRD.md) as post-POC work.
 
 ## How to run
 
@@ -53,6 +55,14 @@ cargo run -p bellcheck-cli -- scan path/to/contract
 
 Exit codes: `0` no findings at or above `--fail-on`; `1` findings at or above `--fail-on`; `2` usage error; `3` internal error.
 
+Check a deployed contract over Stellar RPC (needs network; no keys):
+
+```sh
+cargo run -p bellcheck-cli -- chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA
+```
+
+`chain` reads the contract instance and code entries with `getLedgerEntries`, decodes the `contractspecv0` section, and runs BELL002C on the function spec. `--rpc-url` changes the endpoint (default: public testnet RPC). It accepts the same `--format`, `--output` and `--fail-on` options. Only Wasm contracts are checked.
+
 ### Redeploy the fixtures to testnet (optional)
 
 Only needed to reproduce `docs/EVIDENCE.md`. Needs Stellar CLI 30.0.1 and a funded testnet identity.
@@ -67,12 +77,13 @@ make demo-live
 
 ## Limits
 
-Bellcheck is a narrow migration checker, not a security scanner. It reads source code and `Cargo.lock`; it never builds or runs the code it scans, and it makes no network calls. BELL002 works from function and parameter names and is a heuristic: treat each finding as a question to answer, not a proof of a bug. Read [`docs/LIMITS.md`](docs/LIMITS.md) for the full list.
+Bellcheck is a narrow migration checker, not a security scanner. `scan` reads source code and `Cargo.lock`; it never builds or runs the code it scans, and it makes no network calls. `chain` makes read-only `getLedgerEntries` calls to the RPC endpoint you give it. BELL002 and BELL002C work from function and parameter names and are heuristics: treat each finding as a review prompt, not a proof of a bug. Read [`docs/LIMITS.md`](docs/LIMITS.md) for the full list.
 
 ## Repository layout
 
 - `crates/bellcheck-core`: data model, project loading, rules.
 - `crates/bellcheck-report`: text, JSON and SARIF output.
+- `crates/bellcheck-chain`: contract spec reading over Stellar RPC (chain mode, BELL002C).
 - `crates/bellcheck-cli`: command line wiring and exit codes.
 - `fixtures/`: Soroban fixture contracts on soroban-sdk 30, in their own Cargo workspace.
 - `scripts/`: `demo.sh` (offline) and `deploy-fixtures.sh` (testnet).
@@ -82,7 +93,17 @@ Bellcheck is a narrow migration checker, not a security scanner. It reads source
 
 - [`bellcheck`](https://github.com/bellcheck-org/bellcheck) (this repository): the tool, its fixtures, and the recorded evidence. One clone runs the whole demo.
 - [`bellcheck-fixtures`](https://github.com/bellcheck-org/bellcheck-fixtures): a standalone copy of the fixture contracts, the deploy script and `docs/EVIDENCE.md`, for readers who want the "runs on Stellar" proof without the tool. The source of truth is this repository.
-- [`bellcheck-action`](https://github.com/bellcheck-org/bellcheck-action): planned GitHub Action that runs Bellcheck in CI and uploads SARIF. Not part of the POC.
+- [`bellcheck-action`](https://github.com/bellcheck-org/bellcheck-action): published GitHub Action that runs Bellcheck in CI, uploads SARIF to GitHub code scanning, and returns the Bellcheck exit code. See its README for a one-line workflow.
+
+## Public repository review
+
+Bellcheck was run on three public Soroban repositories on 27 December 2026, with default options and no `stellar` binary on PATH. Results and false-alarm notes are in [`docs/LIMITS.md`](docs/LIMITS.md).
+
+| Repository | Commit | Files | BELL001 | BELL002 | BELL004 | BELL005 |
+|---|---|---|---|---|---|---|
+| `stellar/soroban-examples` | `2c482d3` | 131 | 0 | 8 warn | 0 | 0 (44 crate lockfiles checked) |
+| `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn | 0 | 1 error (intentional old crate) |
+| `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn | 0 | 0 |
 
 ## Related work
 

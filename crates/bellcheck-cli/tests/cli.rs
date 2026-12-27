@@ -62,3 +62,12 @@ fn invalid_stellar_cli_version_is_a_usage_error() {
         .code(2)
         .stderr(predicate::str::contains("invalid --stellar-cli version"));
 }
+
+#[test]
+fn invalid_chain_contract_id_is_a_usage_error() {
+    cargo_bin_cmd!("bellcheck")
+        .args(["chain", "not-a-contract"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("invalid contract ID"));
+}

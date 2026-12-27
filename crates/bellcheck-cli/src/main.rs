@@ -7,8 +7,11 @@ use std::process::{Command as ProcessCommand, ExitCode};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use semver::Version;
 
-use bellcheck_core::{scan, Project, ScanOptions, ScanReport, Severity};
+use bellcheck_core::{build_report, scan, Project, ScanOptions, ScanReport, Severity, Target};
 use bellcheck_report::{render, Format};
+
+/// Public testnet RPC endpoint used when `--rpc-url` is not given.
+const DEFAULT_RPC_URL: &str = "https://soroban-testnet.stellar.org";
 
 /// Exit code for a clean run (no findings at or above `--fail-on`).
 const EXIT_CLEAN: u8 = 0;
@@ -34,6 +37,8 @@ struct Cli {
 enum Command {
     /// Scan a Soroban crate or workspace (static, offline, no keys)
     Scan(ScanArgs),
+    /// Read a deployed contract spec over Stellar RPC and check it (BELL002C, network)
+    Chain(ChainArgs),
 }
 
 #[derive(Args)]
@@ -52,6 +57,24 @@ struct ScanArgs {
     /// stellar-cli version for BELL005 (for example 30.0.1). Default: run `stellar --version` from PATH.
     #[arg(long, value_name = "VERSION")]
     stellar_cli: Option<String>,
+}
+
+#[derive(Args)]
+struct ChainArgs {
+    /// Deployed contract ID (C...)
+    contract_id: String,
+    /// Stellar RPC URL
+    #[arg(long, value_name = "URL", default_value = DEFAULT_RPC_URL)]
+    rpc_url: String,
+    /// Output format
+    #[arg(long, value_enum, default_value_t = FormatArg::Text)]
+    format: FormatArg,
+    /// Write the report to a file instead of stdout
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+    /// Exit with code 1 when a finding has this severity or higher
+    #[arg(long, value_enum, default_value_t = FailOn::Error)]
+    fail_on: FailOn,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -102,7 +125,42 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<u8, CliError> {
     match cli.command {
         Command::Scan(args) => run_scan(args),
+        Command::Chain(args) => run_chain(args),
     }
+}
+
+fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
+    let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
+    let (fetched, findings, function_count) =
+        bellcheck_chain::check_contract(&rpc, &args.contract_id).map_err(|err| match err {
+            bellcheck_chain::Error::InvalidContractId { .. } => CliError::Usage(err.to_string()),
+            other => CliError::Internal(other.to_string()),
+        })?;
+    let started_at = now_rfc3339().map_err(CliError::Internal)?;
+    let notes = vec![
+        format!("BELL002C: read {function_count} function(s) from the deployed contract spec."),
+        format!("Wasm hash: {}", fetched.wasm_hash),
+        "BELL002C reads spec types and input names only. Source code and helper functions are not read."
+            .to_string(),
+    ];
+    let report = build_report(
+        findings,
+        Target {
+            kind: "contract".to_string(),
+            value: args.contract_id.clone(),
+        },
+        env!("CARGO_PKG_VERSION").to_string(),
+        started_at,
+        notes,
+        0,
+    );
+    let rendered = render(args.format.into(), &report)
+        .map_err(|err| CliError::Internal(format!("could not render the report: {err}")))?;
+    match &args.output {
+        Some(path) => write_output(path, &rendered).map_err(CliError::Internal)?,
+        None => print!("{rendered}"),
+    }
+    Ok(exit_code(args.fail_on, &report))
 }
 
 fn run_scan(args: ScanArgs) -> Result<u8, CliError> {

@@ -8,9 +8,11 @@ pub mod syn_util;
 
 use std::path::PathBuf;
 
-pub use model::{Confidence, Finding, Location, RuleMeta, ScanReport, Severity};
+pub use model::{
+    Confidence, Finding, Location, RuleMeta, ScanReport, Severity, Target, KNOWN_LIMITS,
+};
 pub use project::{Project, SourceFile};
-pub use scan::{scan, ScanOptions};
+pub use scan::{build_report, scan, sort_findings, ScanOptions};
 
 /// Errors from loading or scanning a project.
 #[derive(Debug, thiserror::Error)]
