@@ -11,55 +11,68 @@ fn escape(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+fn rich(text: &str) -> String {
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some((before, tail)) = rest.split_once('`') {
+        let Some((code, after)) = tail.split_once('`') else {
+            break;
+        };
+        let _ = write!(result, "{}<code>{}</code>", escape(before), escape(code));
+        rest = after;
+    }
+    result + &escape(rest)
+}
+
 /// Render a complete document without external resources.
 pub fn render(report: &ScanReport) -> String {
-    let mut out = String::from(
-        r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
-<title>Bellcheck | Migration report</title><style>
-*{box-sizing:border-box}
-body{background:#f4f6f8;color:#14243c;font:16px/1.55 system-ui,sans-serif;margin:0}
-main{margin:auto;max-width:960px;padding:clamp(16px,5vw,52px);overflow-wrap:anywhere}
-header{border-top:5px solid #087364;padding-top:18px}
-h1,h2,h3,p{margin:.55em 0}h1{font-size:clamp(26px,5vw,40px);letter-spacing:-.04em}
-small,code,footer{color:#495b71}a{color:#00695e}
-section{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:26px 0}
-section div,article{background:white;border:1px solid #d9e1e8;padding:16px;border-radius:9px}
-section strong{display:block;font-size:28px}article{margin:14px 0;border-left:4px solid #32639b}
-.error{border-left-color:#b7263e}.warn,.warning{border-left-color:#a85b06}
-article b{color:#094e54}footer{margin-top:30px;border-top:1px solid #ccd6df}
-@media print{body{background:white}article{break-inside:avoid}main{padding:0}}
-</style></head><body><main><header>"#,
-    );
-    let _ = writeln!(out, "<b>Bellcheck {}</b> · <small>{}</small><h1>Migration report</h1><code>{}</code></header><section>",
-        escape(&report.tool.version), escape(&report.started_at), escape(&report.target.value));
+    let mut out = String::from(include_str!("report-head.html"));
+    out.push_str(include_str!("report.css"));
+    out.push_str(include_str!("report-banner.html"));
+    let date = report
+        .started_at
+        .split_once('.')
+        .filter(|_| report.started_at.ends_with('Z'))
+        .map_or_else(|| report.started_at.clone(), |(date, _)| format!("{date}Z"));
+    let _ = write!(out, "<small>v{}</small></div><time>{}</time></nav><h1>Migration report</h1><div class=target><span>Target</span> <code>{}</code></div></div></header><main>",
+        escape(&report.tool.version), escape(&date.replace('T'," ").replace('Z'," UTC")), escape(&report.target.value));
     let counts = &report.summary.findings_by_severity;
-    for (label, value) in [
-        ("Findings", report.summary.findings_total),
-        ("Errors", counts.error),
-        ("Warnings", counts.warn),
-        ("Info", counts.info),
+    out.push_str("<fieldset><legend>Filter findings by severity</legend>");
+    for (id, label, count) in [
+        ("all", "All findings", report.summary.findings_total),
+        ("error", "Errors", counts.error),
+        ("warn", "Warnings", counts.warn),
+        ("info", "Info", counts.info),
     ] {
-        let _ = writeln!(out, "<div>{label}<strong>{value}</strong></div>");
+        let state = if id == "all" {
+            "checked"
+        } else if count == 0 {
+            "disabled"
+        } else {
+            ""
+        };
+        let _ = write!(out, "<label class={id}><input type=radio name=severity id={id} {state}><span><i></i>{label}</span><strong>{count}</strong></label>");
     }
-    out.push_str("</section><h2>Findings</h2>");
-    if report.findings.is_empty() {
-        out.push_str("<p>No findings. Review the limits below for coverage.</p>");
-    }
-    for f in &report.findings {
-        let _ = writeln!(
+    out.push_str("</fieldset><div class=heading><h2>Findings</h2>");
+    if report.target.kind == "path" {
+        let _ = write!(
             out,
-            "<article class=\"{}\"><b>{} · {}</b> · {} confidence<h3>{}</h3>",
-            f.severity,
-            escape(&f.rule_id),
-            f.severity,
-            f.confidence,
-            escape(&f.message)
+            "<span>Files scanned · {}</span>",
+            report.summary.files_scanned
         );
+    }
+    out.push_str("</div>");
+    if report.findings.is_empty() {
+        out.push_str("<article class=empty><b>No findings.</b> Review the scan limits for coverage.</article>");
+    }
+    for (index, f) in report.findings.iter().enumerate() {
+        let title =
+            bellcheck_core::rules::rule_meta(&f.rule_id).map_or("Migration finding", |m| m.title);
+        let checked = if index == 0 { "checked" } else { "" };
+        let _ = write!(out, "<article class=\"{}\"><label class=row><input type=checkbox {checked} aria-label=\"Show details for {} finding {}\"><span class=badge>{}</span><span class=rule>{}</span><span class=description><b>{}</b>",
+            f.severity,escape(&f.rule_id),index+1,f.severity,escape(&f.rule_id),escape(title));
         if let Some(loc) = &f.location {
-            let _ = writeln!(
+            let _ = write!(
                 out,
                 "<code>{}:{}:{}</code>",
                 escape(&loc.file.to_string_lossy()),
@@ -67,24 +80,32 @@ article b{color:#094e54}footer{margin-top:30px;border-top:1px solid #ccd6df}
                 loc.column
             );
         }
-        let _ = writeln!(out, "<p><b>Suggested fix</b> {}</p>", escape(&f.fix_hint));
+        let _ = write!(out,"</span><span class=confidence>{} confidence</span><i></i></label><div class=body><p>{}</p><aside><b>Suggested fix</b><div>{}</div></aside>",f.confidence,rich(&f.message),rich(&f.fix_hint));
         for url in &f.source_urls {
-            if url.starts_with("https://") {
+            if let Some(path) = url.strip_prefix("https://") {
+                let name = match path {
+                    p if p.contains("upgrade-guide") => "Upgrade guide",
+                    p if p.contains("releases/tag") => "SDK release",
+                    p if p.contains("stellar-protocol/") => "Protocol proposal",
+                    p if p.contains("soroban-rust-sdk") => "SDK guide",
+                    _ => path,
+                };
                 let link = escape(url);
-                let _ = writeln!(
+                let _ = write!(
                     out,
-                    "<div><a rel=\"noreferrer\" href=\"{link}\">{link}</a></div>"
+                    "<a rel=\"noreferrer\" href=\"{link}\" title=\"{link}\">{} ↗</a>",
+                    escape(name)
                 );
             }
         }
-        out.push_str("</article>");
+        out.push_str("</div></article>");
     }
     out.push_str("<footer>");
-    for (heading, items) in [("Notes", &report.notes), ("Limits", &report.limits)] {
+    for (heading, items) in [("Notes", &report.notes), ("Scan limits", &report.limits)] {
         if !items.is_empty() {
-            let _ = writeln!(out, "<h2>{heading}</h2><ul>");
+            let _ = write!(out, "<h2>{heading}</h2><ul>");
             for item in items {
-                let _ = writeln!(out, "<li>{}</li>", escape(item));
+                let _ = write!(out, "<li>{}</li>", rich(item));
             }
             out.push_str("</ul>");
         }

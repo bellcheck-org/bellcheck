@@ -53,7 +53,7 @@ Save a self-contained migration report for offline review. Both `scan` and `chai
 cargo run -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --format html --output report.html
 ```
 
-Open `report.html` in a browser. The usual exit thresholds still apply when writing a file.
+Open `report.html` in a browser. Select a severity to filter the findings and expand a row to review its fix. Printing includes all findings and details. The usual exit thresholds still apply when writing a file.
 
 | Option | Values | Default |
 |---|---|---|
