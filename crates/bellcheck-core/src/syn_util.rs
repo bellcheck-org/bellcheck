@@ -139,6 +139,54 @@ fn type_last_segment_raw(ty: &Type) -> Option<String> {
     }
 }
 
+/// Returns true if one of `attrs` is `#[cfg(test)]`, or a `cfg` that includes
+/// `test` (for example `#[cfg(all(test, feature = "x"))]`).
+/// An item with this attribute is compiled only for tests.
+pub fn attr_is_cfg_test(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("cfg")
+            && match &attr.meta {
+                syn::Meta::List(list) => list
+                    .parse_args_with(
+                        syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                    )
+                    .map(|metas| metas.iter().any(meta_is_test_predicate))
+                    .unwrap_or(false),
+                _ => false,
+            }
+    })
+}
+
+fn meta_is_test_predicate(meta: &syn::Meta) -> bool {
+    match meta {
+        syn::Meta::Path(path) => path.is_ident("test"),
+        syn::Meta::List(list) => list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .map(|metas| metas.iter().any(meta_is_test_predicate))
+            .unwrap_or(false),
+        syn::Meta::NameValue(_) => false,
+    }
+}
+
+/// Returns true if `path` looks like a Rust test file: `test.rs`, `tests.rs`,
+/// `*_test.rs`, `*_tests.rs`, or any file under a `tests` directory.
+pub fn is_test_file(path: &std::path::Path) -> bool {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("");
+    if matches!(stem, "test" | "tests") || stem.ends_with("_test") || stem.ends_with("_tests") {
+        return true;
+    }
+    path.parent().is_some_and(|parent| {
+        parent
+            .components()
+            .any(|component| component.as_os_str() == "tests")
+    })
+}
+
 /// Test support shared by the rule unit tests.
 #[cfg(test)]
 pub(crate) fn source_file_for_test(text: &str) -> crate::project::SourceFile {

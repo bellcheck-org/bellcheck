@@ -12,7 +12,8 @@ use crate::model::{Confidence, Finding, Location, RuleMeta, Severity};
 use crate::project::SourceFile;
 use crate::rules::Rule;
 use crate::syn_util::{
-    contract_functions, contract_impls, type_aliases, type_last_segment, typed_params,
+    attr_is_cfg_test, contract_functions, contract_impls, is_test_file, type_aliases,
+    type_last_segment, typed_params,
 };
 
 /// Metadata for BELL002.
@@ -55,8 +56,14 @@ impl Rule for Bell002PlainAddressDestination {
     }
 
     fn check_file(&self, file: &SourceFile, out: &mut Vec<Finding>) {
+        if is_test_file(&file.relative_path) {
+            return;
+        }
         let aliases = type_aliases(&file.ast);
         for impl_block in contract_impls(&file.ast) {
+            if attr_is_cfg_test(&impl_block.attrs) {
+                continue;
+            }
             for function in contract_functions(impl_block) {
                 let function_name = function.sig.ident.to_string();
                 if !TRANSFER_LIKE.contains(&function_name.as_str()) {
@@ -89,7 +96,12 @@ mod tests {
     use crate::syn_util::source_file_for_test;
 
     fn check(source: &str) -> Vec<Finding> {
-        let file = source_file_for_test(source);
+        check_at("src/lib.rs", source)
+    }
+
+    fn check_at(relative_path: &str, source: &str) -> Vec<Finding> {
+        let mut file = source_file_for_test(source);
+        file.relative_path = std::path::PathBuf::from(relative_path);
         let mut out = Vec::new();
         Bell002PlainAddressDestination.check_file(&file, &mut out);
         out
@@ -224,5 +236,80 @@ impl Vault {
 "#,
         );
         assert!(findings.is_empty());
+    }
+
+    const MOCK_TOKEN: &str = r#"
+use soroban_sdk::{contract, contractimpl, Address, Env};
+
+#[contract]
+pub struct MockToken;
+
+#[contractimpl]
+impl MockToken {
+    pub fn mint(env: Env, to: Address, amount: i128) {}
+    pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {}
+}
+"#;
+
+    #[test]
+    fn does_not_flag_mock_token_in_a_test_file() {
+        assert!(check_at("src/lib.rs", MOCK_TOKEN).len() == 2);
+        assert!(check_at("src/test.rs", MOCK_TOKEN).is_empty());
+        assert!(check_at("src/tests.rs", MOCK_TOKEN).is_empty());
+        assert!(check_at("src/mock_test.rs", MOCK_TOKEN).is_empty());
+        assert!(check_at("src/mock_tests.rs", MOCK_TOKEN).is_empty());
+        assert!(check_at("tests/mock_token.rs", MOCK_TOKEN).is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_mock_token_in_a_cfg_test_module() {
+        let findings = check(
+            r#"
+use soroban_sdk::{contract, contractimpl, Address, Env};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[contract]
+    pub struct MockToken;
+
+    #[contractimpl]
+    impl MockToken {
+        pub fn mint(env: Env, to: Address, amount: i128) {}
+        pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {}
+    }
+}
+"#,
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_impl_block_behind_cfg_test() {
+        let findings = check(
+            r#"
+#[cfg(test)]
+#[contractimpl]
+impl MockToken {
+    pub fn mint(env: Env, to: Address, amount: i128) {}
+}
+"#,
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn still_flags_impl_block_behind_a_non_test_cfg() {
+        let findings = check(
+            r#"
+#[cfg(feature = "test")]
+#[contractimpl]
+impl Vault {
+    pub fn deposit(env: Env, to: Address, amount: i128) {}
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
     }
 }

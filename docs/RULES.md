@@ -65,7 +65,7 @@ impl Vault {
 ### BELL002 plain-address-destination
 
 - **Severity:** warn. **Confidence:** medium.
-- **Kind:** per-file rule over `#[contractimpl]` blocks.
+- **Kind:** per-file rule over `#[contractimpl]` blocks. Test code is skipped.
 - **What it flags:** a `pub fn` whose name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and that has a parameter with a destination name (default: `to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) typed as plain `Address`.
 - **Why:** Protocol 30. A function declared with a plain `Address` rejects a `W` (muxed contract) address. A function declared with `MuxedAddress` accepts both plain and muxed addresses.
 - **This is a compatibility warning, not a bug.** A contract that never wants muxed addresses needs no change. Treat each finding as a question: should this function accept deposits to `W` addresses?
@@ -106,7 +106,7 @@ impl Vault {
 }
 ```
 
-- **Not flagged:** destination typed `MuxedAddress`; functions whose name is not in the transfer-like list; non-public functions; contract functions with no destination-like parameter.
+- **Not flagged:** destination typed `MuxedAddress`; functions whose name is not in the transfer-like list; non-public functions; contract functions with no destination-like parameter; impl blocks behind `#[cfg(test)]`; files named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`; files under a `tests` directory.
 - **Testnet proof:** `docs/EVIDENCE.md`, entry EV-002, fixtures `bell002_broken` and `bell002_fixed`.
 - **Sources:**
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>

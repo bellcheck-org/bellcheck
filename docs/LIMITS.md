@@ -26,7 +26,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - A flagged function may be intentional: the contract may never want to accept muxed addresses. Every finding is a question, not a bug report.
 - Type aliases and re-exports are matched by the last path segment only.
 - Only `#[contractimpl]` blocks are read. Free helper functions that take an `Address` are not flagged.
-- Test code is not skipped. A mock contract in a `test.rs` file or a `#[cfg(test)]` module is flagged the same as production code.
+- Test code is skipped by file name and attribute. A file named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`, a file under a `tests` directory, and an impl block behind `#[cfg(test)]` are not checked. A mock contract in a file with another name, or an inline test module that is not behind `#[cfg(test)]`, is still flagged. A `#[cfg(test)] mod tests { ... }` block is not read because the rule reads top-level impl blocks only.
 
 ### BELL005 sdk-cli-mismatch
 
@@ -45,14 +45,14 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ## False-alarm notes
 
-- **BELL002 flags test mocks.** A mock token in a test file looks the same as a deployed contract to the rule. In the public review below, 10 of 26 BELL002 warnings were test-only mocks.
+- **BELL002 used to flag test mocks.** A mock token in a test file looked the same as a deployed contract. The rule now skips test files and `#[cfg(test)]` code. The public review below ran before this change: 10 of its 26 BELL002 warnings were test-only mocks, and the rule now skips them.
 - **BELL002 flags wrappers of a library function.** An example `mint(to: Address)` can follow a library `mint(e, to: &Address, ...)`, so the example cannot change alone.
 - **BELL005 flags an intentional old crate in a workspace.** A lockfile with two majors can be by design, for example an upgrade demo that keeps a v1 contract on an old SDK.
 - **BELL005 can report a "stale CLI" when the user has an old `stellar` on `PATH` that is not the one their CI uses.** `--stellar-cli` overrides detection.
 
 ## Public repository review (27 December 2026)
 
-Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this.
+Bellcheck was run on three public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. No `stellar` binary was on `PATH` and no `--stellar-cli` option was given, so the BELL005 "CLI too old" check did not run for any repo. Every report shows a note for this. The BELL002 numbers below were recorded before BELL002 skipped test code, so the 10 test-mock warnings listed below are now skipped.
 
 | Repository | Commit | Files | BELL001 | BELL002 | BELL005 |
 |---|---|---|---|---|---|
@@ -91,7 +91,7 @@ Bellcheck was run on three public Soroban repositories. Each clone was a shallow
 
 ### What to remember from this review
 
-1. BELL002 flags test mocks: 10 of 26 warnings (`soroban-examples` 2, `stellar-contracts` 8).
+1. BELL002 flagged test mocks before test code was skipped: 10 of 26 warnings (`soroban-examples` 2, `stellar-contracts` 8). The rule now skips test files and `#[cfg(test)]` code.
 2. BELL002 flags wrappers of a plain-`Address` library function: the 11 example `mint` warnings in `stellar-contracts`.
 3. BELL005 flags an intentional old crate in a workspace: the only BELL005 error (`stellar-contracts` `examples/upgradeable/v1`).
 4. Repo-level BELL005 is skipped when lockfiles live per crate (`soroban-examples`): scan each crate.
