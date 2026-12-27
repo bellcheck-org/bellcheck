@@ -13,25 +13,26 @@
 <nav class="wrap" aria-label="Main">
 <a class="brand" href="#top"><img src="bell.png" alt="">Bellcheck</a>
 <button id="menu" aria-controls="links" aria-expanded="false">☰ Menu</button>
-<div class="links" id="links"><a href="#features">Product</a><a href="#example">How it works</a><a href="#rules">Checks</a><a href="#proof">Evidence</a><a href="#faq">FAQ</a><a href="https://github.com/bellcheck-org/bellcheck">GitHub ↗</a></div>
+<div class="links" id="links"><a href="#features">Product</a><a href="#example">How it works</a><a href="#rules">Checks</a><a href="#proof">Evidence</a><a href="#contribute">Contribute</a><a href="https://github.com/bellcheck-org/bellcheck">GitHub ↗</a></div>
 <a class="btn" href="#start">Get started →</a>
 </nav>
 </header>
 <main>
-<section class="hero"><div class="wrap grid">
+<section class="hero"><div class="sky" aria-hidden="true"></div><div class="wrap grid">
 <div class="intro">
 <span class="eyebrow tag">Stellar · Protocols 28 &amp; 30</span>
-<h1>Catch Soroban migration issues <em>before you deploy.</em></h1>
-<p>Spot rejected deposits, invalid storage keys and SDK conflicts in your contracts. Get the source line, a suggested fix and the rule behind it.</p>
+<h1>Catch migration<br>issues <em>before<br>you deploy.</em></h1>
+<p>Scan Soroban contracts for rejected deposits, invalid storage keys and SDK conflicts. Go straight to the affected line and see how to fix it.</p>
 <div class="actions"><a class="btn" href="#start">Run your first scan →</a><a class="btn outline" href="Bellcheck-report.html">View sample report</a></div>
-<div class="trust">✓ Open source &nbsp; · &nbsp; ✓ Offline source scans &nbsp; · &nbsp; ✓ No keys required</div>
+<div class="trust">Open source &nbsp; / &nbsp; Offline source scans &nbsp; / &nbsp; No keys required</div>
 </div>
-<div class="stage"><img src="bell.png" alt=""><canvas aria-hidden="true"></canvas><button hidden id="motion">Pause motion</button></div>
+<div class="stage"><img src="bell.png" alt=""><canvas aria-hidden="true"></canvas><a class="signal" href="#example"><span>△ &nbsp; BELL002</span> Plain Address destination <b>↗</b></a>
+<button hidden id="motion">Pause motion</button></div>
 </div></section>
 <div class="strip"><div class="wrap stats"><div><b>6</b> Migration checks</div><div><b>5</b> Fixture contracts</div><div><b>4</b> Report formats</div><div><b>2</b> Scan modes</div></div></div>
 <section class="wrap block" id="features">
 <span class="eyebrow">Features</span>
-<h2>Migration checks for your workflow</h2>
+<h2>One checker, <em>three workflows.</em></h2>
 <div id="tour" role="region" aria-label="Bellcheck workflows" aria-roledescription="carousel">
 <div class="showcase">
 <div class="visual"><canvas aria-hidden="true"></canvas><img alt="" src="workflow-0.png">
@@ -63,7 +64,7 @@
 <div class="outcome"><b id="result">BELL002 · Compatibility warning</b><p id="reason">A plain Address rejects muxed destinations. Check whether this deposit should accept them.</p></div></div>
 </div></div></section>
 <section id="rules" class="block wrap grid">
-<div><span class="eyebrow">Rule coverage</span><h2>Know what to fix and what to review.</h2>
+<div><span class="eyebrow">Rule coverage</span><h2>Know what to fix <em>and what to review.</em></h2>
 <p>Each finding has a severity and a confidence level. Block a build on errors while keeping compatibility warnings visible for review.</p>
 <a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/RULES.md">Read the rule reference ↗</a></div>
 <div class="rules">
@@ -75,7 +76,7 @@
 <details><summary><code>BELL002C</code> Deployed interfaces</summary><p>Check a contract’s exported destination types from Wasm, even when its source is unavailable.</p></details>
 </div></section>
 <section id="proof"><div class="wrap block"><span class="eyebrow">Recorded Stellar testnet results</span>
-<h2>See the difference on testnet.</h2><p>These results come from the Bellcheck fixtures. Each failed call stopped during simulation, before a transaction was submitted.</p>
+<h2>Check the <em>testnet evidence.</em></h2><p>These results come from the Bellcheck fixtures. Each failed call stopped during simulation, before a transaction was submitted.</p>
 <div class="results">
 <div><strong>Storage key</strong><span>Before · Simulation failed</span><b>After · Stored amount 100</b></div>
 <div><strong>Muxed deposit</strong><span>Before · Destination rejected</span><b>After · Accepted with ID 1</b></div>
@@ -84,8 +85,18 @@
 <a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/EVIDENCE.md">Inspect contract IDs and transaction records ↗</a>
 </div></section>
 <section class="wrap block grid" id="reports">
-<div><span class="eyebrow">Reporting</span><h2>Give every finding a next step.</h2><p>Share an offline HTML report with a reviewer, read the text in your terminal, or send JSON and SARIF to your tools.</p><a href="Bellcheck-report.html">Try the interactive report →</a></div>
+<div><span class="eyebrow">Reporting</span><h2>Give every finding <em>a next step.</em></h2><p>Share an offline HTML report with a reviewer, read the text in your terminal, or send JSON and SARIF to your tools.</p><a href="Bellcheck-report.html">Try the interactive report →</a></div>
 <div class="paper"><div class="sheet"><b>Migration report</b><div class="totals">3 findings &nbsp; · &nbsp; 2 errors &nbsp; · &nbsp; 1 warning</div><hr><small>BELL001 &nbsp; / &nbsp; High confidence</small><h3>MuxedAddress used as a storage key</h3><code>bell001_broken/src/lib.rs:18:40</code><p>Use <code>to.address()</code> for the key and publish <code>to.id()</code> in the event.</p></div></div></section>
+<section id="contribute">
+<div class="wrap block grid">
+<div><span class="eyebrow">Open source · Rust</span><h2>Help shape the <em>next check.</em></h2>
+<p>Found a Soroban migration pattern that Bellcheck misses? Bring a small Rust example and a working control. A good contribution helps the next team catch the same issue.</p>
+<a class="btn" href="https://github.com/bellcheck-org/bellcheck/blob/main/CONTRIBUTING.md">Contributor guide ↗</a></div>
+<div class="paths">
+<a href="https://github.com/bellcheck-org/bellcheck/tree/main/crates/bellcheck-core/src/rules"><small>01</small><span>Improve detection<sub>Trace a missed storage key or reduce a false alarm.</sub></span>↗</a>
+<a href="https://github.com/bellcheck-org/bellcheck/tree/main/crates/bellcheck-cli/tests"><small>02</small><span>Test the CLI<sub>Reproduce a failure and check the exit code.</sub></span>↗</a>
+<a href="https://github.com/bellcheck-org/bellcheck/tree/main/crates/bellcheck-report"><small>03</small><span>Refine reports<sub>Make fixes clearer in HTML, JSON or SARIF.</sub></span>↗</a>
+</div></div></section>
 <section id="faq" class="example"><div class="wrap block grid"><div><span class="eyebrow">FAQ</span><h2>Before you run Bellcheck</h2><a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/LIMITS.md">Read the known limits ↗</a></div><div>
 <details open><summary>Does my source code leave my machine?</summary><p>Source scans run locally without uploading or executing your contracts. Looking up a deployed contract uses a read-only RPC request.</p></details>
 <details><summary>Do I need a wallet or a funded account?</summary><p>No. The demo uses recorded evidence. Scanning source and reading contract specs require no signing keys.</p></details>
@@ -103,7 +114,7 @@ make demo</pre></div>
 <footer><div class="wrap">
 <div class="footgrid">
 <div><a class="brand" href="#top"><img src="bell.png" alt="">Bellcheck</a><p>Open-source migration checks for Soroban developers on Stellar.</p></div>
-<div><b>Product</b><a href="#features">Features</a><a href="#rules">Checks</a><a href="Bellcheck-report.html">Sample report</a><a href="#start">Quick start</a></div>
+<div><b>Product</b><a href="#features">Features</a><a href="#contribute">Contribute</a><a href="#rules">Checks</a><a href="Bellcheck-report.html">Sample report</a><a href="#start">Quick start</a></div>
 <div><b>Resources</b><a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/RULES.md">Rule reference</a><a href="#proof">Testnet results</a><a href="https://github.com/bellcheck-org/bellcheck/blob/main/docs/LIMITS.md">Known limits</a><a href="#faq">FAQ</a></div>
 <div><b>Open source</b><a href="https://github.com/bellcheck-org/bellcheck">GitHub</a><a href="https://github.com/bellcheck-org/bellcheck/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/bellcheck-org/bellcheck/issues">Report an issue</a><a href="https://github.com/bellcheck-org/bellcheck-action">GitHub Action</a></div>
 </div>

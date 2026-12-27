@@ -189,3 +189,85 @@ details[open] p,.outcome.changed{animation:rise .32s ease-out}
 .results>div:hover,.terminal:hover{transform:translateY(-5px);box-shadow:0 20px 32px #09261e22}
 }
 }
+
+/* Brand type and atmospheric artwork */
+@font-face{font-family:Manrope;src:url(manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:Fraunces;src:url(fraunces.woff2) format("woff2");font-style:italic;font-display:swap}
+:root{--ink:#0a1412;--lime:#c7fa84}
+body{font-family:Manrope,system-ui,sans-serif;background:#fafaf5}
+header{background:#08110fee;backdrop-filter:blur(22px);box-shadow:0 1px #ffffff15}
+nav{min-height:80px}
+nav .brand,.brand{font-weight:800}
+nav a{font-size:14px}
+.btn{border-radius:40px;font-weight:750}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 84% 50%,#335845 0,transparent 44%),linear-gradient(135deg,#080e0e,#102622 85%)}
+.sky,.sky:after{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.sky{background:radial-gradient(ellipse 30% 12% at 73% 81%,#92fab846,transparent),radial-gradient(ellipse 29% 42% at 73% 43%,#74b09556,transparent)}
+.sky:after{content:"";background:url(horizon.svg) center/100% 100%;mask-image:linear-gradient(90deg,#0004,#000 60%)}
+.hero .grid{padding:65px 0 74px;grid-template-columns:1.04fr 1fr}
+.eyebrow,.trust,.plate{font-family:Menlo,Consolas,monospace}
+.tag{font-weight:400;letter-spacing:1px;background:#0a1b1788}
+h1,h2{font-weight:650;letter-spacing:-.062em}
+h1{font-size:clamp(54px,5.52vw,78px);line-height:1.01;text-wrap:initial}
+h1 em,h2 em{font:italic 400 1.01em/1.05 Fraunces,Georgia,serif;letter-spacing:-.055em}
+h2 em{color:#347251}
+#proof h2 em,#contribute h2 em{color:var(--lime)}
+.intro p{font-size:17px;color:#c5d3cf;max-width:500px}
+.trust{font-size:11px;color:#adbfba}
+.actions .btn:first-child:hover{box-shadow:0 0 35px #bafa8140}
+.outline{background:#101f1c88;border-color:#ffffff45}
+.stage canvas,.stage img{filter:drop-shadow(0 24px 23px #010a0866)}
+.signal{position:absolute;bottom:7%;left:5%;display:flex;align-items:center;gap:14px;font-size:13px;letter-spacing:-.2px;padding:14px 17px;background:#07110ecf;border-radius:13px;border:1px solid #ffffff36;backdrop-filter:blur(15px);box-shadow:0 14px 42px #071a1666}
+.signal span{font:12px Menlo,monospace;color:#ffcc7d}
+.loaded button{font-size:11px;bottom:-2%;color:#c4d2c9}
+.strip{background:#0c1715;border-block:1px solid #ffffff18}
+.stats div,.stats b{color:#d5e1dc}
+.stats div+div{border-color:#ffffff22}
+.stats b{font:italic 40px Fraunces,serif;color:var(--lime)}
+#features{text-align:center}
+#tour{text-align:left}
+#features h2{font-size:clamp(37px,4.2vw,59px)}
+h2{line-height:1.12}
+.showcase{background:#f2f5ee}
+.visual,#proof,#contribute{background:radial-gradient(ellipse at 18% 90%,#254237,transparent 64%),#0c1915}
+.visual{background:radial-gradient(ellipse,#366452,#0c1915 78%)}
+#proof{position:relative;isolation:isolate}
+#proof:before{content:"";position:absolute;inset:0;background:url(horizon.svg) center/cover;opacity:.36;z-index:-1}
+.results div{background:#14261fdb;backdrop-filter:blur(10px)}
+#contribute{color:#f7fbf7}
+#contribute p{color:#c3d2c9}
+#contribute .eyebrow{color:var(--lime)}
+#contribute .btn{color:var(--ink)}
+.paths a{display:flex;align-items:center;gap:22px;padding:24px 0;border-bottom:1px solid #ffffff27;color:white;font-size:19px}
+.paths span{flex:1}
+.paths sub{display:block;font-size:14px;color:#bbcac4;font-weight:400;margin-top:4px}
+.paths a:hover{color:var(--lime);transform:translateX(4px);text-decoration:none}
+.paths small{font-family:monospace;color:var(--lime)}
+footer{background:#091310}
+.closing{background:linear-gradient(113deg,#e6f3cf,#bded86)}
+@media(min-width:931px) and (max-width:1100px){.links{gap:14px}.actions .btn{font-size:14px;padding:13px 15px}}
+@media(max-width:930px){
+.hero .grid{grid-template-columns:1fr;padding:54px 0 40px;gap:8px}
+h1{font-size:clamp(40px,9vw,66px)}
+.sky:after{background-size:cover;background-position:80% bottom}
+.hero{background:radial-gradient(ellipse at 50% 75%,#244c3d,transparent 50%),#091310}
+.signal{bottom:5%;left:0;font-size:12px;padding:10px;gap:10px}
+.loaded button{bottom:-6%}
+}
+@media(max-width:600px){
+nav{min-height:66px}
+.intro p{font-size:15px}.trust{font-size:10px;line-height:2}
+.stats b{font-size:28px}.stats div{font-size:11px}
+.signal{font-size:11px}.signal span{font-size:10px}
+.paths a{gap:12px;font-size:17px}
+}
+@media(max-width:600px){.trust{font:11px Manrope,sans-serif;letter-spacing:.1px}.signal{bottom:3%}}
+@media(max-width:360px){.trust{font-size:10px;letter-spacing:0}}
+@media(prefers-reduced-motion:no-preference){
+@keyframes radiance{from{opacity:.68}to{opacity:1}}
+@keyframes trace{from{transform:translate3d(-1.5%,1%,0) scale(1.05)}to{transform:translate3d(1.5%,-1%,0) scale(1.05)}}
+.hero:has(.stage.loaded) .sky{animation:radiance 6s ease-in-out infinite alternate}
+.hero:has(.stage.loaded) .sky:after{animation:trace 15s ease-in-out infinite alternate}
+.hero:has(#motion[aria-pressed=false]) .sky,.hero:has(#motion[aria-pressed=false]) .sky:after{animation-play-state:paused}
+.signal:hover{transform:translateY(-4px);border-color:#c7fa84}
+}

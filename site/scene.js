@@ -64,6 +64,7 @@ function start(){
  function frame(now){if(now-last>30)draw(now);id=requestAnimationFrame(frame)}
  function update(){
    cancelAnimationFrame(id);draw();
+   pause.setAttribute("aria-pressed",String(playing));
    pause.textContent=playing?'Ⅱ  Pause motion':'▷  Play motion';
    if(playing&&visible&&!document.hidden)id=requestAnimationFrame(frame);
  }
