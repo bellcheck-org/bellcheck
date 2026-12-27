@@ -67,3 +67,23 @@ fn sarif_report() {
     let rendered = render(Format::Sarif, &sample_report()).unwrap();
     insta::assert_snapshot!("sarif", rendered);
 }
+
+#[test]
+fn html_escapes_untrusted_fields_and_filters_source_links() {
+    let mut report = sample_report();
+    report.target.value = "<script>alert(1)</script>".into();
+    report.notes.push("a & b".into());
+    let finding = &mut report.findings[0];
+    finding.source_urls.push("javascript:alert(1)".into());
+    finding.message = "<img onerror='oops'>".into();
+    let html = render(Format::parse("html").unwrap(), &report).unwrap();
+    assert!(html.contains("&lt;script&gt;"));
+    assert!(html.contains("a &amp; b"));
+    assert!(!html.contains("<img"));
+    assert!(!html.contains("javascript:"));
+    assert!(html.contains("href=\"https://example.org/bell\""));
+    assert!(html.contains("lib.rs:11:38"));
+    assert!(html.contains("Key by to.address()"));
+    assert!(html.contains("Scanned code is never built"));
+    assert!(html.ends_with("</html>\n"));
+}

@@ -181,3 +181,34 @@ fn chain_wasm_checks_offline_and_adds_source_lines() {
         .stdout(predicate::str::contains("line 4"))
         .stdout(predicate::str::contains("Executable: local Wasm file"));
 }
+
+#[test]
+fn clean_html_report_writes_to_file_without_stdout() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("lib.rs"), "pub fn hello() {}").unwrap();
+    cargo_bin_cmd!("bellcheck")
+        .current_dir(dir.path())
+        .args(["scan", ".", "--format", "html", "--output", "report.html"])
+        .assert()
+        .success()
+        .stdout("");
+    let page = std::fs::read_to_string(dir.path().join("report.html")).unwrap();
+    assert!(page.starts_with("<!doctype html>"));
+    assert!(page.contains("No findings."));
+}
+
+#[test]
+fn chain_html_preserves_warning_exit_code_without_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.wasm");
+    std::fs::write(&path, wasm_with_spec()).unwrap();
+    cargo_bin_cmd!("bellcheck")
+        .args(["chain", "--wasm"])
+        .arg(path)
+        .args(["--format", "html", "--fail-on", "warn"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("<!doctype html>"))
+        .stdout(predicate::str::contains("BELL002C"))
+        .stdout(predicate::str::contains("Executable: local Wasm file"));
+}

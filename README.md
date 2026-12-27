@@ -4,7 +4,7 @@ A migration checker for Soroban contracts on Stellar Protocol 28 (Adapter) and P
 
 Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and the new SDK and CLI build rules. It tells you before the contract ships.
 
-> **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
+> **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF/HTML output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
 
 ## Who it is for
 
@@ -47,9 +47,17 @@ Scan any Soroban crate or workspace:
 cargo run -p bellcheck-cli -- scan path/to/contract
 ```
 
+Save a self-contained migration report for offline review. Both `scan` and `chain` support HTML. The file includes the target, findings, fixes, source links and known limits. Check paths and contract details before sharing.
+
+```sh
+cargo run -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --format html --output report.html
+```
+
+Open `report.html` in a browser. The usual exit thresholds still apply when writing a file.
+
 | Option | Values | Default |
 |---|---|---|
-| `--format` | `text`, `json`, `sarif` | `text` |
+| `--format` | `text`, `json`, `sarif`, `html` | `text` |
 | `--output` | file path | stdout |
 | `--fail-on` | `error`, `warn`, `never` | `error` |
 | `--stellar-cli` | version, for example `30.0.1` | detect `stellar` on PATH |
@@ -89,7 +97,7 @@ Bellcheck is a narrow migration checker, not a security scanner. `scan` reads so
 ## Repository layout
 
 - `crates/bellcheck-core`: data model, project loading, rules.
-- `crates/bellcheck-report`: text, JSON and SARIF output.
+- `crates/bellcheck-report`: text, JSON, SARIF and HTML output.
 - `crates/bellcheck-chain`: contract spec reading over Stellar RPC (chain mode, BELL002C).
 - `crates/bellcheck-cli`: command line wiring and exit codes.
 - `fixtures/`: Soroban fixture contracts on soroban-sdk 30, in their own Cargo workspace.

@@ -9,7 +9,6 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - No authorization-tree review, upgrade gating or fleet upgrade tools.
 - No auto-fix, no AI analysis, no formal verification.
 - Scan mode never builds or runs the code it scans, and makes no network calls. Chain mode makes read-only `getLedgerEntries` calls to the RPC endpoint.
-- No HTML report yet.
 - A Stellar Asset Contract has a fixed, network-defined interface and no Wasm spec, so `chain` stops with an error message for it. Wasm contracts and external executable references are checked. External executable reference resolution was checked live on testnet on 27 December 2026 (EV-003 in `docs/EVIDENCE.md`).
 
 ## Rule limits

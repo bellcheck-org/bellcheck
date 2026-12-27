@@ -90,11 +90,13 @@ enum FormatArg {
     Text,
     Json,
     Sarif,
+    Html,
 }
 
 impl From<FormatArg> for Format {
     fn from(value: FormatArg) -> Self {
         match value {
+            FormatArg::Html => Format::Html,
             FormatArg::Text => Format::Text,
             FormatArg::Json => Format::Json,
             FormatArg::Sarif => Format::Sarif,
