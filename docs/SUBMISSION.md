@@ -6,9 +6,11 @@ Bellcheck is a migration checker for Soroban contracts on Stellar Protocol 28 (A
 
 - Live landing page: <https://bellcheck-org.github.io/bellcheck/>
 - Sample HTML report: <https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html>
+- Demo video (55 seconds, real terminal output, no audio): <https://bellcheck-org.github.io/bellcheck/demo.mp4>
 - Main repo: <https://github.com/bellcheck-org/bellcheck>
 - Fixtures and deploy script: <https://github.com/bellcheck-org/bellcheck-fixtures>
-- GitHub Action: <https://github.com/bellcheck-org/bellcheck-action>
+- GitHub Action: <https://github.com/bellcheck-org/bellcheck-action> (release `v1`, <https://github.com/bellcheck-org/bellcheck-action/releases/tag/v1>)
+- Example repo running the Action: <https://github.com/bellcheck-org/bellcheck-example> ([passing run](https://github.com/bellcheck-org/bellcheck-example/actions/runs/52259669321))
 - Releases (prebuilt Linux binary): <https://github.com/bellcheck-org/bellcheck/releases/latest>
 - Testnet evidence: <https://github.com/bellcheck-org/bellcheck/blob/main/docs/EVIDENCE.md>
 - Rule reference: <https://github.com/bellcheck-org/bellcheck/blob/main/docs/RULES.md>
@@ -33,7 +35,11 @@ The README has an "Install" section and a "Verify in five minutes" block with co
 ## Testnet proof
 
 - `docs/EVIDENCE.md` holds the real testnet contract IDs, `W` addresses, Wasm hashes and transaction hashes for EV-001, EV-002, the BELL002C deployed-contract check and EV-003 (CAP-85 external executable reference).
-- BELL003 and BELL004 have no testnet fixture and no fixture contracts. They are proven by unit tests only (8 tests for BELL003 and 4 tests for BELL004).
+- BELL003 and BELL004 have no testnet fixture and no fixture contracts. They are proven by unit tests only (10 tests for BELL003 and 4 tests for BELL004).
+
+## Demo video
+
+Watch the 55-second terminal demo: <https://bellcheck-org.github.io/bellcheck/demo.mp4>. It plays real command output captured on 28 December 2026 from a fresh clone at commit `f92d47e`: `make demo`, the broken and fixed scan, and the `chain` check on the deployed testnet contract. There is no audio. The shot list below is the plan for a longer narrated version.
 
 ## Demo video shot list (about 2 min 30 s, one take)
 

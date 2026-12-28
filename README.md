@@ -6,7 +6,7 @@ Bellcheck finds the places where a Soroban contract will break, or silently refu
 
 > **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF/HTML output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
 
-Landing page: <https://bellcheck-org.github.io/bellcheck/>. Sample HTML report: <https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html>. The source is in `site/`.
+Landing page: <https://bellcheck-org.github.io/bellcheck/>. Sample HTML report: <https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html>. Demo video (55 seconds, real terminal output, no audio): <https://bellcheck-org.github.io/bellcheck/demo.mp4>. The source is in `site/`.
 
 ## Install
 
@@ -118,6 +118,10 @@ BELL003 = ["*"]
 To suppress one line, add a comment on that line or the line above: `// bellcheck: allow(BELL002)`. To suppress a rule in the whole file, add `// bellcheck: allow-file(BELL002)`.
 
 The report notes how many findings were suppressed and for which rule. Suppressed findings do not count in the summary or exit code. An unknown rule ID or a bad path in `bellcheck.toml` stops the scan with an error. Keep the reason next to each entry, because reviewers can see the config file and the comments in your diff.
+
+## Use it in CI
+
+The [GitHub Action](https://github.com/bellcheck-org/bellcheck-action) (release `v1`) runs `bellcheck scan` and can upload the SARIF report to GitHub code scanning. [`bellcheck-example`](https://github.com/bellcheck-org/bellcheck-example) is a separate repository with a clean contract; it runs the published Action on each push. See the [passing run](https://github.com/bellcheck-org/bellcheck-example/actions/runs/52259669321).
 
 Check a deployed contract over Stellar RPC (needs network; no keys):
 
