@@ -16,7 +16,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 ### BELL001 muxed-storage-key
 
 - Tracking is per function and by variable name. A `MuxedAddress` hidden in a struct field, passed through a helper function, returned from another function, or built in another module is not tracked.
-- Only the call form `env.storage().<tier>.<method>(KEY, ...)` is recognized. An aliased storage handle (`let s = env.storage().persistent(); s.set(&to, ...)`) is not followed.
+- Direct storage calls and immutable local handles such as `let s = env.storage().persistent(); s.set(&to, &amount)` are recognized. Mutable handles, copied handles and handles returned by helpers are outside this check. Simple block shadowing is tracked, but match arms and closure parameters can still confuse name tracking.
 - Macros are not expanded. Generated code is invisible to the rule.
 - A key that is a `Val` converted from a `MuxedAddress` through a helper is not seen.
 

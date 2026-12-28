@@ -8,7 +8,7 @@ Every finding carries: rule id, severity, confidence, location when it applies, 
 
 - **Severity:** error. **Confidence:** high.
 - **Kind:** per-file rule over each function body.
-- **What it flags:** a value of type `MuxedAddress` (a parameter, or a local bound from one) used as a storage key, directly or inside a tuple, array, or tuple-struct, struct or enum constructor, in a call to `env.storage().<persistent|instance|temporary>().<get|set|has|remove|extend_ttl>(KEY, ...)`.
+- **What it flags:** a value of type `MuxedAddress` (a parameter, or a local bound from one) used as a storage key, directly or inside a tuple, array, or tuple-struct, struct or enum constructor, in a call to `env.storage().<persistent|instance|temporary>().<get|set|has|remove|extend_ttl>(KEY, ...)`. This includes immutable local handles such as `let s = env.storage().temporary(); s.has(&to)`.
 - **Why:** Protocol 30 "Bell" (CAP-84). A muxed contract address cannot be used in a contract storage key. The host traps.
 - **Fix:** key storage by `to.address()` (the underlying `G...` or `C...` address). Put `to.id()` in events, or in the stored value, when you need to attribute deposits to one customer.
 

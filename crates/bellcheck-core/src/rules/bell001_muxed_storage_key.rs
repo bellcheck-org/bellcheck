@@ -86,6 +86,7 @@ fn collect_hits(
     let mut visitor = StorageKeyVisitor {
         aliases,
         tracked: HashSet::new(),
+        handles: HashSet::new(),
         hits,
     };
     for (name, ty, _span) in typed_params(signature) {
@@ -99,10 +100,17 @@ fn collect_hits(
 struct StorageKeyVisitor<'a> {
     aliases: &'a HashMap<String, String>,
     tracked: HashSet<String>,
+    handles: HashSet<String>,
     hits: &'a mut Vec<(proc_macro2::Span, String)>,
 }
 
 impl<'ast> Visit<'ast> for StorageKeyVisitor<'_> {
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        let outer = (self.tracked.clone(), self.handles.clone());
+        visit::visit_block(self, block);
+        (self.tracked, self.handles) = outer;
+    }
+
     fn visit_local(&mut self, local: &'ast Local) {
         let typed_muxed = match &local.pat {
             Pat::Type(pat_type) => {
@@ -115,14 +123,33 @@ impl<'ast> Visit<'ast> for StorageKeyVisitor<'_> {
             .as_ref()
             .and_then(|init| mentions_tracked(&init.expr, &self.tracked))
             .is_some();
-        if typed_muxed || bound_muxed {
-            collect_pattern_names(&local.pat, &mut self.tracked);
-        }
+        // The initializer still sees the previous binding.
         visit::visit_local(self, local);
+        let mut names = HashSet::new();
+        collect_pattern_names(&local.pat, &mut names);
+        for name in names {
+            self.handles.remove(&name);
+            if typed_muxed || bound_muxed {
+                self.tracked.insert(name);
+            } else {
+                self.tracked.remove(&name);
+            }
+        }
+        if let Pat::Ident(binding) = &local.pat {
+            if binding.mutability.is_none()
+                && binding.subpat.is_none()
+                && local
+                    .init
+                    .as_ref()
+                    .is_some_and(|init| is_storage_tier(&init.expr))
+            {
+                self.handles.insert(binding.ident.to_string());
+            }
+        }
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if let Some(key) = storage_key(call) {
+        if let Some(key) = storage_key(call, &self.handles) {
             if let Some(name) = mentions_tracked(key, &self.tracked) {
                 self.hits.push((key.span(), name));
             }
@@ -131,25 +158,31 @@ impl<'ast> Visit<'ast> for StorageKeyVisitor<'_> {
     }
 }
 
-/// If `call` is `env.storage().<tier>.<method>(KEY, ...)`, return `KEY`.
-fn storage_key(call: &syn::ExprMethodCall) -> Option<&Expr> {
+fn storage_key<'a>(call: &'a syn::ExprMethodCall, handles: &HashSet<String>) -> Option<&'a Expr> {
     if !STORAGE_METHODS.contains(&call.method.to_string().as_str()) {
         return None;
     }
-    let Expr::MethodCall(tier_call) = call.receiver.as_ref() else {
-        return None;
+    let known = match call.receiver.as_ref() {
+        Expr::Path(path) => path
+            .path
+            .get_ident()
+            .is_some_and(|id| handles.contains(&id.to_string())),
+        receiver => is_storage_tier(receiver),
     };
-    if !STORAGE_TIERS.contains(&tier_call.method.to_string().as_str()) || !tier_call.args.is_empty()
-    {
-        return None;
+    if known {
+        call.args.first()
+    } else {
+        None
     }
-    let Expr::MethodCall(storage_call) = tier_call.receiver.as_ref() else {
-        return None;
+}
+
+fn is_storage_tier(expr: &Expr) -> bool {
+    let Expr::MethodCall(tier) = expr else {
+        return false;
     };
-    if storage_call.method != "storage" {
-        return None;
-    }
-    call.args.first()
+    tier.args.is_empty()
+        && STORAGE_TIERS.contains(&tier.method.to_string().as_str())
+        && matches!(tier.receiver.as_ref(), Expr::MethodCall(call) if call.method == "storage" && call.args.is_empty())
 }
 
 /// Return the first tracked local name used inside `expr`, if any.
@@ -369,5 +402,61 @@ pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {
 "#,
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn local_handles_cover_all_storage_tiers() {
+        for tier in ["persistent", "instance", "temporary"] {
+            let hits = check(&format!(
+                "fn f(env: Env,to: MuxedAddress) {{
+                let store = env.storage().{tier}();
+                store.set(&to, &1);
+                store.get(&(0,to));
+            }}"
+            ));
+            assert_eq!(hits.len(), 2);
+            assert_eq!(hits[0].location.as_ref().unwrap().line, 3);
+        }
+    }
+
+    #[test]
+    fn local_handles_restore_outer_bindings() {
+        let hits = check(
+            "fn f(env: Env,to: MuxedAddress) {
+            let s = env.storage().persistent();
+            { let s = other(); s.set(&to,&1); }
+            { let to = to.address(); s.has(&to); }
+            s.remove(&to);
+        }",
+        );
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].location.as_ref().unwrap().line, 5);
+    }
+
+    #[test]
+    fn local_handles_ignore_unrelated_receivers_and_safe_keys() {
+        assert!(check(
+            "fn f(env: Env,to: MuxedAddress) {
+            let s = env.storage().instance();
+            s.get(&to.address());
+            s.set(&0, &to);
+            other.set(&to, &1);
+            { let inner = env.storage().temporary(); }
+            inner.has(&to);
+        }"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn local_handles_do_not_guess_mutable_receivers() {
+        assert!(check(
+            "fn f(env: Env,to: MuxedAddress) {
+            let mut store = env.storage().temporary();
+            store = other();
+            store.set(&to,&1);
+        }"
+        )
+        .is_empty());
     }
 }
