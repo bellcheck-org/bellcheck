@@ -114,7 +114,7 @@ Start with the [contributor guide](CONTRIBUTING.md). Each repository owns a diff
 
 ## Public repository review
 
-Bellcheck was run on three public Soroban repositories on 27 December 2026, with default options and no `stellar` binary on PATH. Results and false-alarm notes are in [`docs/LIMITS.md`](docs/LIMITS.md).
+Bellcheck was run on three public Soroban repositories on 27 December 2026, with default options and no `stellar` binary on PATH. Results and false-alarm notes are in [`docs/LIMITS.md`](docs/LIMITS.md). The BELL003 rule was tightened and the three repositories were scanned again on 28 December 2026; the counts did not change.
 
 | Repository | Commit | Files | BELL001 | BELL002 | BELL003 | BELL004 | BELL005 |
 |---|---|---|---|---|---|---|---|
