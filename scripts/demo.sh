@@ -82,7 +82,7 @@ if grep -q "No testnet runs are recorded yet" docs/EVIDENCE.md; then
     echo "No testnet runs recorded yet."
     echo "Run 'make demo-live' with stellar-cli 30.0.1 and a funded testnet identity, then paste the output into docs/EVIDENCE.md."
 else
-    grep -E "^(### EV-|-[[:space:]]+(Date|Rule|Network|Contract ID|Wasm hash|Explorer|.*Transaction hash):)" docs/EVIDENCE.md || true
+    grep -E "^(#{2,3} (EV-|BELL002C|Fixture)|-[[:space:]]+(Date|Rule|Network|Contract ID|Wasm hash|Result):|[[:space:]]+-[[:space:]]+Child contract ID returned:|-[[:space:]]+Owner contract)" docs/EVIDENCE.md || true
 fi
 echo
 

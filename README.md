@@ -31,7 +31,7 @@ All six rules are registered in the tool. BELL003 is a low-confidence review pro
 
 ## How to run
 
-Requirements for the offline demo: Rust stable (install from <https://rustup.rs>). No keys, no network.
+Requirements for the offline demo: Rust stable (install from <https://rustup.rs>), Git and Make. The first build downloads the Rust toolchain and the Cargo crates. After that, the scans and the demo run offline. No keys are needed.
 
 ```sh
 git clone https://github.com/bellcheck-org/bellcheck.git
@@ -47,13 +47,14 @@ Scan any Soroban crate or workspace:
 cargo run -p bellcheck-cli -- scan path/to/contract
 ```
 
-Save a self-contained migration report for offline review. Both `scan` and `chain` support HTML. The file includes the target, findings, fixes, source links and known limits. Check paths and contract details before sharing.
+Save a self-contained migration report for offline review. Both `scan` and `chain` support HTML. The file includes the target, findings, fixes, source links and scan limits. Check paths and contract details before sharing.
 
 ```sh
-cargo run -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --format html --output report.html
+mkdir -p out
+cargo run -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --format html --output out/report.html
 ```
 
-Open `report.html` in a browser. Select a severity to filter the findings and expand a row to review its fix. Printing includes all findings and details. The usual exit thresholds still apply when writing a file.
+Open `out/report.html` in a browser. Select a severity to filter the findings. The first finding starts expanded; select a row to hide or show its fix. Printing includes all findings and details. The usual exit thresholds still apply when writing a file.
 
 | Option | Values | Default |
 |---|---|---|
