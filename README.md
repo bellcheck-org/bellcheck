@@ -1,20 +1,25 @@
 # Bellcheck
 
-A migration checker for Soroban contracts on Stellar Protocol 28 (Adapter) and Protocol 30 (Bell).
+[![CI](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml)
+[Website](https://bellcheck-org.github.io/bellcheck/) · [Sample report](https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html) · [Testnet evidence](docs/EVIDENCE.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
-Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and the new SDK and CLI build rules. It tells you before the contract ships.
+Bellcheck is a Rust CLI for teams migrating Soroban contracts to Stellar Protocols 28 and 30. It checks source code, Cargo lockfiles and contract interfaces for compatibility problems.
 
-> **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF/HTML output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
+A deposit can succeed with a plain account and fail with a muxed destination. Bellcheck flags the parameter to review. Its report shows the rule, confidence, suggested fix and source location when available.
 
-## Who it is for
+## Try it locally
 
-- Soroban contract developers and small teams that upgrade to Soroban Rust SDK 30 or want to accept `W` addresses.
-- Auditors who review Protocol 30 changes.
-- CI maintainers who want machine-readable output (JSON, SARIF).
+With Git, Make and Rust installed through rustup, run the demo against the included broken and corrected contracts.
 
-Not for end users, merchants, or general security audits.
+```sh
+git clone https://github.com/bellcheck-org/bellcheck.git
+cd bellcheck
+make demo
+```
 
-## What it checks (POC)
+The initial build downloads the toolchain and dependencies. The demo then scans local files and replays recorded evidence. No wallet or signing key is needed. Look for two BELL001 findings on the broken storage fixture and one BELL002 warning on the broken deposit fixture. Their corrected counterparts should be clean.
+
+## What it checks
 
 | ID | Name | Severity | Confidence | What it flags |
 |---|---|---|---|---|
@@ -31,15 +36,7 @@ All six rules are registered in the tool. BELL003 is a low-confidence review pro
 
 ## How to run
 
-Requirements for the offline demo: Rust stable (install from <https://rustup.rs>). No keys, no network.
-
-```sh
-git clone https://github.com/bellcheck-org/bellcheck.git
-cd bellcheck
-make demo
-```
-
-`make demo` runs offline from this one repository. It scans the broken fixtures (each must be flagged), the fixed fixtures (each must be clean), and a lockfile sample with two soroban-sdk majors. It then prints the recorded testnet evidence from `docs/EVIDENCE.md`.
+Install the CLI from a clone with `cargo install --locked --path crates/bellcheck-cli`. The examples below also work from the repository without installing.
 
 Scan any Soroban crate or workspace:
 
@@ -57,10 +54,21 @@ Open `report.html` in a browser. Select a severity to filter the findings and ex
 
 | Option | Values | Default |
 |---|---|---|
+| `--config` | explicit TOML file for scan defaults | none |
 | `--format` | `text`, `json`, `sarif`, `html` | `text` |
 | `--output` | file path | stdout |
 | `--fail-on` | `error`, `warn`, `never` | `error` |
 | `--stellar-cli` | version, for example `30.0.1` | detect `stellar` on PATH |
+
+### Shared scan settings
+
+Use the [example TOML](bellcheck.example.toml) to select a report format, failure threshold and optional Stellar CLI version.
+
+```sh
+bellcheck scan fixtures/contracts/bell002_broken --config bellcheck.example.toml
+```
+
+Expect a JSON warning and exit code 1. Add `--fail-on never` to keep the warning and return 0. Command-line flags take precedence. Bellcheck never loads configuration from the scanned repository automatically. Unknown keys and invalid formats return usage errors. This option applies to `scan` only.
 
 Exit codes: `0` no findings at or above `--fail-on`; `1` findings at or above `--fail-on`; `2` usage error; `3` internal error.
 
@@ -139,7 +147,7 @@ Our searches were limited. We do not claim to be first or only. Check the tools 
 
 ## Provenance
 
-All code in this repository was written fresh during the Stellar Hacks: Full Orbit submission period (14 to 29 December 2026). No code was imported from other projects. The commit history shows the work in order. `docs/EVIDENCE.md` holds only real testnet output; no value in this repository was invented.
+Bellcheck began during Stellar Hacks: Full Orbit in December 2026. The scanner was developed for this repository. See the commit history and [recorded testnet runs](docs/EVIDENCE.md). The website bundles [Three.js](site/THREE-LICENSE.txt), [Manrope](site/MANROPE-LICENSE.txt) and [Fraunces](site/FRAUNCES-LICENSE.txt) under their respective licenses.
 
 ## License
 

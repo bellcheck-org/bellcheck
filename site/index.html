@@ -70,7 +70,7 @@
 <div class="rules">
 <details open><summary><code>BELL001</code> Storage keys</summary><p>Find muxed addresses used as storage keys. Store the base address and preserve the ID separately.</p></details>
 <details><summary><code>BELL002</code> Deposit destinations</summary><p>Review transfer and deposit functions whose destination type excludes muxed addresses.</p></details>
-<details><summary><code>BELL003</code> Account assumptions</summary><p>Review muxed ID reads where the base could be a contract. This low-confidence check is hidden by default.</p></details>
+<details><summary><code>BELL003</code> Account assumptions</summary><p>Review muxed ID reads where the base could be a contract. Treat this low-confidence finding as a prompt for manual review.</p></details>
 <details><summary><code>BELL004</code> Custom authorization</summary><p>Look for creation checks in custom accounts that may miss external executable references.</p></details>
 <details><summary><code>BELL005</code> SDK and CLI versions</summary><p>Find mixed SDK major versions or a Stellar CLI version too old for the selected SDK.</p></details>
 <details><summary><code>BELL002C</code> Deployed interfaces</summary><p>Check a contract’s exported destination types from Wasm, even when its source is unavailable.</p></details>
