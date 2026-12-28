@@ -198,6 +198,50 @@ fn clean_html_report_writes_to_file_without_stdout() {
 }
 
 #[test]
+fn bellcheck_toml_suppresses_a_warning_and_exits_zero() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let src = dir.path().join("src");
+    std::fs::create_dir_all(&src).expect("create src");
+    std::fs::write(
+        src.join("lib.rs"),
+        "#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n}\n",
+    )
+    .expect("write source");
+    std::fs::write(
+        dir.path().join("bellcheck.toml"),
+        "[suppress]\nBELL002 = [\"src/lib.rs\"]\n",
+    )
+    .expect("write config");
+    cargo_bin_cmd!("bellcheck")
+        .args([
+            "scan",
+            dir.path().to_str().expect("utf-8 path"),
+            "--fail-on",
+            "warn",
+        ])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("No findings."))
+        .stdout(predicate::str::contains("Suppressed 1 finding(s)"))
+        .stdout(predicate::str::contains("BELL002=1"));
+}
+
+#[test]
+fn a_bad_bellcheck_toml_exits_with_an_internal_error() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(
+        dir.path().join("bellcheck.toml"),
+        "[suppress]\nBELL999 = []\n",
+    )
+    .expect("write config");
+    cargo_bin_cmd!("bellcheck")
+        .args(["scan", dir.path().to_str().expect("utf-8 path")])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("invalid bellcheck.toml"));
+}
+
+#[test]
 fn chain_html_preserves_warning_exit_code_without_source() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("vault.wasm");

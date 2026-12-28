@@ -1,0 +1,4 @@
+# Fixture for suppression and precision tests.
+# The legacy contract takes plain G addresses only, so this warning is intended.
+[suppress]
+BELL002 = ["src/legacy.rs"]

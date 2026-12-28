@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 
+use crate::config::SuppressionConfig;
 use crate::model::LockInfo;
 use crate::Error;
 
@@ -19,6 +20,8 @@ pub struct SourceFile {
     pub relative_path: PathBuf,
     /// Parsed syntax tree with source spans.
     pub ast: syn::File,
+    /// Source text, used to read `// bellcheck: allow(...)` comments.
+    pub text: String,
 }
 
 /// Everything the rules read. Pure data.
@@ -40,6 +43,8 @@ pub struct Project {
     pub stellar_cli_version: Option<Version>,
     /// `.rs` files that could not be read as UTF-8 or parsed, as text notes.
     pub skipped_files: Vec<String>,
+    /// Suppression entries from `bellcheck.toml`, or an empty config.
+    pub config: SuppressionConfig,
 }
 
 impl Project {
@@ -88,6 +93,7 @@ impl Project {
                     path,
                     relative_path,
                     ast,
+                    text,
                 }),
                 Err(err) => {
                     let line = err.span().start().line;
@@ -105,6 +111,8 @@ impl Project {
             None => (Vec::new(), false),
         };
 
+        let config = SuppressionConfig::load(&root)?;
+
         Ok(Project {
             root,
             files,
@@ -112,6 +120,7 @@ impl Project {
             per_crate_locks,
             stellar_cli_version,
             skipped_files,
+            config,
         })
     }
 }

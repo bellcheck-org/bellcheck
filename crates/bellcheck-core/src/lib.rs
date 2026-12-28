@@ -1,5 +1,6 @@
 //! Core model, project loading and Protocol 28/30 migration rules for Bellcheck.
 
+pub mod config;
 pub mod model;
 pub mod project;
 pub mod rules;
@@ -8,6 +9,7 @@ pub mod syn_util;
 
 use std::path::PathBuf;
 
+pub use config::{apply_suppressions, SuppressionConfig, SuppressionSummary, CONFIG_FILE_NAME};
 pub use model::{
     Confidence, Finding, Location, RuleMeta, ScanReport, Severity, Target, KNOWN_LIMITS,
 };
@@ -36,6 +38,14 @@ pub enum Error {
     #[error("invalid Cargo.lock at {path}: {message}")]
     Lockfile {
         /// The lockfile that failed.
+        path: PathBuf,
+        /// The parser message.
+        message: String,
+    },
+    /// A `bellcheck.toml` file could not be parsed.
+    #[error("invalid bellcheck.toml at {path}: {message}")]
+    Config {
+        /// The config file that failed.
         path: PathBuf,
         /// The parser message.
         message: String,

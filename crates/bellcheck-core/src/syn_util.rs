@@ -202,6 +202,7 @@ pub(crate) fn source_file_for_test(text: &str) -> crate::project::SourceFile {
         path: std::path::PathBuf::from("src/lib.rs"),
         relative_path: std::path::PathBuf::from("src/lib.rs"),
         ast: syn::parse_file(text).expect("test source must parse"),
+        text: text.to_string(),
     }
 }
 

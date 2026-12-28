@@ -146,7 +146,7 @@ impl Vault {
 }
 ```
 
-- **Not flagged:** code that only calls `to.address()`; `.id()` used directly as a struct field value (the event pattern `to_muxed_id: to.id()`); `.id()` on values that are not typed `MuxedAddress`; `.id()` in test files, `#[cfg(test)]` functions and impl blocks, or helper functions that receive an `Address` or `u64`. An `.id()` passed as an argument to a helper call, such as an event helper, is flagged as a review prompt. An `.id()` nested inside a call in a struct field is also flagged.
+- **Not flagged:** code that only calls `to.address()`; `.id()` used directly as a struct field value (the event pattern `to_muxed_id: to.id()`); `.id()` inside the arguments of `env.events().publish(...)`; `.id()` on values that are not typed `MuxedAddress`; `.id()` in test files, `#[cfg(test)]` functions and impl blocks, or helper functions that receive an `Address` or `u64`. An `.id()` passed as an argument to a helper call, such as an event helper, is flagged as a review prompt. An `.id()` nested inside a call in a struct field is also flagged.
 - **Testnet proof:** none. BELL003 is a low-confidence review prompt on the SDK v30 migration note.
 - **Sources:**
   - Soroban Rust SDK v30 post: <https://stellar.org/blog/developers/soroban-rust-sdk-v30>
@@ -222,6 +222,15 @@ impl CustomAccountInterface for Account {
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
   - Soroban Rust SDK v30 post: <https://stellar.org/blog/developers/soroban-rust-sdk-v30>
 
+## Suppressing a finding
+
+A finding that you reviewed and accept can be suppressed without changing the rule:
+
+- Put a `bellcheck.toml` file in the scanned root with a `[suppress]` section. Each entry is a file, a directory, or `path:line`. `*` matches every file. The README section "Suppress intentional warnings" has an example.
+- Add `// bellcheck: allow(RULE)` on the finding line or the line above, or `// bellcheck: allow-file(RULE)` anywhere in the file.
+
+The report notes how many findings were suppressed per rule. Suppressions apply to `scan` and to `chain --source`.
+
 ## Not built yet
 
-- HTML single-file report, `bellcheck.toml` config, rule documentation generation, demo video.
+- Rule documentation generation.

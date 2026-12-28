@@ -31,7 +31,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ### BELL003 muxed-id-assumes-account
 
-- This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`). An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. An `.id()` nested inside a call in a struct field is also flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy). The re-run on 28 December 2026 with the tightened rule gave the same 3 findings.
+- This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`) and an `.id()` inside the arguments of `env.events().publish(...)`. An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. An `.id()` nested inside a call in a struct field is also flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy). The event publish skip was added on 28 December 2026; the three public repositories were not scanned again after that change.
 - Skipping direct struct field values also skips an `.id()` stored directly inside a struct that is not an event, such as a stored balance record. That use gets no prompt.
 - Tracking is per function and by variable name, like BELL001. A `MuxedAddress` stored in a struct field, returned from a helper, or passed through a function call is not tracked.
 - It cannot tell whether the code assumes the base is an account. It can only point at the `id()` read for a human check.
@@ -66,12 +66,14 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ## Whole-tool limits
 
+- Suppressions live in `bellcheck.toml` in the scanned root, or in `// bellcheck: allow(...)` comments. They do not change the code, and the next reviewer sees them in the diff. A suppression hides a finding completely; the report only gives the count per rule in a note.
 - Rust source only. JavaScript, Go and Python clients are not scanned. (The Protocol 30 guide also asks wallets and exchanges to accept `W` addresses, but those clients are out of scope.)
 - Macros such as `#[contractimpl]` and `#[contracttype]` are not expanded. The rule reads the code as written.
 - Files that fail to parse are skipped. The report shows a note with the count.
 
 ## False-alarm notes
 
+- **Intentional warnings can be suppressed.** Add a `bellcheck.toml` entry or a `// bellcheck: allow(RULE)` comment for a finding you reviewed and accept. The report notes the suppressed count per rule.
 - **BELL003 flags correct event helper code.** It flags `.id()` passed to a helper function call, such as the recommended event helper `emit_transfer(..., to.id(), ...)`. The direct event struct field `to_muxed_id: to.id()` is not flagged. The message says review prompt, the confidence is low, and the fix hint explains when no change is needed.
 - **BELL002 used to flag test mocks.** A mock token in a test file looked the same as a deployed contract. The rule now skips test files and `#[cfg(test)]` code. The first public review run gave 26 BELL002 warnings, 10 of them test-only mocks. After the test-code skip it gave 16 warnings and skipped all 10 test mocks. After later rule changes it gives 24 warnings (see the review below).
 - **BELL002 flags `from` in payer functions.** A deposit that takes `from: Address` uses `from` as the source. The rule flags it because `from` is also the account name on `blend-contracts` `backstop::withdraw`, where the tokens go back to `from`. The three `deposit(from: Address)` findings in `soroban-examples` and the one in `blend-contracts` are likely false alarms.

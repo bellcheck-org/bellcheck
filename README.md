@@ -6,7 +6,23 @@ Bellcheck finds the places where a Soroban contract will break, or silently refu
 
 > **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF/HTML output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
 
-Landing page and sample report: <https://bellcheck-org.github.io/bellcheck/>. The source is in `site/`.
+Landing page: <https://bellcheck-org.github.io/bellcheck/>. Sample HTML report: <https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html>. The source is in `site/`.
+
+## Install
+
+Prebuilt binary for Linux x86_64: open [Releases](https://github.com/bellcheck-org/bellcheck/releases/latest), download the `.tar.gz` file and its `.sha256` file, check the hash, then unpack `bellcheck` and put it on your `PATH`.
+
+```sh
+sha256sum -c bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+./bellcheck-0.1.0-x86_64-unknown-linux-gnu/bellcheck --version
+```
+
+Install from source with Cargo (the crates are not published on crates.io yet):
+
+```sh
+cargo install --locked --git https://github.com/bellcheck-org/bellcheck bellcheck-cli
+```
 
 ## Verify in five minutes
 
@@ -89,6 +105,20 @@ Open `out/report.html` in a browser. Select a severity to filter the findings. T
 
 Exit codes: `0` no findings at or above `--fail-on`; `1` findings at or above `--fail-on`; `2` usage error; `3` internal error.
 
+## Suppress intentional warnings
+
+Put a `bellcheck.toml` file in the scanned root to hide findings that you reviewed and want to keep. Each entry is a file, a directory, or `path:line`, relative to the scanned root. `*` matches every file. Suppressions apply to `scan` and to `chain --source`.
+
+```toml
+[suppress]
+BELL002 = ["contracts/legacy", "contracts/vault/src/lib.rs:12"]
+BELL003 = ["*"]
+```
+
+To suppress one line, add a comment on that line or the line above: `// bellcheck: allow(BELL002)`. To suppress a rule in the whole file, add `// bellcheck: allow-file(BELL002)`.
+
+The report notes how many findings were suppressed and for which rule. Suppressed findings do not count in the summary or exit code. An unknown rule ID or a bad path in `bellcheck.toml` stops the scan with an error. Keep the reason next to each entry, because reviewers can see the config file and the comments in your diff.
+
 Check a deployed contract over Stellar RPC (needs network; no keys):
 
 ```sh
@@ -127,7 +157,7 @@ Bellcheck is a narrow migration checker, not a security scanner. `scan` reads so
 - `crates/bellcheck-cli`: command line wiring and exit codes.
 - `fixtures/`: Soroban fixture contracts on soroban-sdk 30, in their own Cargo workspace.
 - `scripts/`: `demo.sh` (offline) and `deploy-fixtures.sh` (testnet).
-- `docs/`: `RULES.md`, `LIMITS.md`, `EVIDENCE.md`.
+- `docs/`: `RULES.md`, `LIMITS.md`, `EVIDENCE.md`, `SUBMISSION.md` (submission text and demo shot list).
 - `site/`: landing page and sample HTML report, published at <https://bellcheck-org.github.io/bellcheck/> by `.github/workflows/pages.yml`.
 
 ## Contributing
@@ -148,7 +178,7 @@ Bellcheck was run on three public Soroban repositories on 27 December 2026, with
 | `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn | 3 warn | 0 | 1 error (intentional old crate) |
 | `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn | 0 | 0 | 0 |
 
-All three BELL003 prompts were reviewed by hand. Two pass `id()` to an event helper and one uses it for an explicit policy check, so they are benign. The event struct pattern `to_muxed_id: to.id()` is not flagged. BELL002C (chain mode) was not run on these repositories.
+All three BELL003 prompts were reviewed by hand. Two pass `id()` to an event helper and one uses it for an explicit policy check, so they are benign. The event struct pattern `to_muxed_id: to.id()` is not flagged. BELL002C (chain mode) was not run on these repositories. Intentional findings, such as the `from` payer prompts or the `stellar-contracts` BELL005 lockfile, can be hidden with `bellcheck.toml` or a `// bellcheck: allow(RULE)` comment; the report notes how many findings were suppressed.
 
 ## Related work
 

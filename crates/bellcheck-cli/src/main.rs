@@ -8,7 +8,8 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use semver::Version;
 
 use bellcheck_core::{
-    build_report, scan, Finding, Project, ScanOptions, ScanReport, Severity, Target,
+    apply_suppressions, build_report, scan, Finding, Project, ScanOptions, ScanReport, Severity,
+    SuppressionSummary, Target,
 };
 use bellcheck_report::{render, Format};
 
@@ -179,7 +180,7 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
         bellcheck_chain::Error::InvalidContractId { .. } => CliError::Usage(err.to_string()),
         other => CliError::Internal(other.to_string()),
     };
-    let outcome = match (&args.contract_id, &args.wasm) {
+    let mut outcome = match (&args.contract_id, &args.wasm) {
         (Some(contract_id), None) => {
             let rpc = bellcheck_chain::RpcClient::new(&args.rpc_url);
             let (fetched, findings, function_count) =
@@ -215,6 +216,10 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
         }
         _ => unreachable!("checked above"),
     };
+    let suppression = match &source_project {
+        Some(project) => apply_suppressions(project, &mut outcome.findings),
+        None => SuppressionSummary::default(),
+    };
     let started_at = now_rfc3339().map_err(CliError::Internal)?;
     let mut notes = vec![
         format!(
@@ -223,6 +228,9 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
         ),
         format!("Executable: {}", outcome.executable),
     ];
+    if let Some(note) = suppression.note() {
+        notes.push(note);
+    }
     if let Some(hash) = &outcome.wasm_hash {
         notes.push(format!("Wasm hash: {hash}"));
     }
