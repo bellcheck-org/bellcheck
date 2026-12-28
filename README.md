@@ -6,6 +6,28 @@ Bellcheck finds the places where a Soroban contract will break, or silently refu
 
 > **Status:** POC ready for submission to Stellar Hacks: Full Orbit (29 December 2026). Six rules are in place: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C. The scan engine, chain mode, text/JSON/SARIF/HTML output, the CLI, the five fixture contracts and the published GitHub Action are in place. `make demo` passes its offline checks. The fixtures ran on Stellar testnet on 27 December 2026: `docs/EVIDENCE.md` holds the real contract IDs, `W` addresses, transaction hashes and observed results.
 
+## Verify in five minutes
+
+Run these commands from a fresh clone. The first build takes a few minutes and needs network. The `chain` command also needs network. After `make demo`, the scans run offline.
+
+```sh
+git clone https://github.com/bellcheck-org/bellcheck.git
+cd bellcheck
+make demo
+cargo run -q -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --fail-on warn
+cargo run -q -p bellcheck-cli -- scan fixtures/contracts/bell002_fixed --fail-on warn
+cargo run -q -p bellcheck-cli -- chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA --source fixtures --fail-on warn
+```
+
+Expected results:
+
+1. `make demo` exits `0`. Every check prints `>> PASS`, and the last line is `All demo checks passed.`
+2. `scan fixtures/contracts/bell002_broken --fail-on warn` exits `1` with one `BELL002` warning for `deposit`. This is a review prompt, not a proof of a bug.
+3. `scan fixtures/contracts/bell002_fixed --fail-on warn` exits `0` with `No findings.`
+4. `chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA --source fixtures --fail-on warn` exits `1` with one `BELL002C` warning for `deposit` at `contracts/bell002_broken/src/lib.rs:18`.
+
+The recorded testnet contract IDs, `W` addresses and transaction hashes are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). CI runs the workspace tests, formatting and lint checks: see the [CI workflow](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml) and a recorded [passing CI run](https://github.com/bellcheck-org/bellcheck/actions/runs/52247996440) from 28 December 2026.
+
 ## Who it is for
 
 - Soroban contract developers and small teams that upgrade to Soroban Rust SDK 30 or want to accept `W` addresses.
