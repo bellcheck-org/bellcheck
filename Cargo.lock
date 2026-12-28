@@ -139,9 +139,11 @@ dependencies = [
  "clap",
  "predicates",
  "semver",
+ "serde",
  "stellar-xdr",
  "tempfile",
  "time",
+ "toml",
 ]
 
 [[package]]

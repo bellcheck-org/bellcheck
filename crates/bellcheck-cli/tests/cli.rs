@@ -212,3 +212,58 @@ fn chain_html_preserves_warning_exit_code_without_source() {
         .stdout(predicate::str::contains("BELL002C"))
         .stdout(predicate::str::contains("Executable: local Wasm file"));
 }
+
+#[test]
+fn explicit_scan_config_and_command_line_precedence() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("lib.rs"),
+        "#[contractimpl] impl Vault { pub fn deposit(to: Address) {} }",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("bellcheck.toml"),
+        "format='json'\nfail-on='warn'\nstellar-cli='30.0.1'",
+    )
+    .unwrap();
+    let run = || {
+        let mut cmd = cargo_bin_cmd!("bellcheck");
+        cmd.current_dir(dir.path()).args(["scan", "."]);
+        cmd
+    };
+    run()
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Summary:"));
+    run()
+        .args(["--config", "bellcheck.toml"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("\"schema_version\""));
+    run()
+        .args([
+            "--config",
+            "bellcheck.toml",
+            "--fail-on",
+            "never",
+            "--format",
+            "text",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Summary:"));
+}
+
+#[test]
+fn invalid_config_is_a_usage_error() {
+    let dir = tempfile::tempdir().unwrap();
+    for config in ["fail_on='never'", "format='pdf'", "fail-on=["] {
+        std::fs::write(dir.path().join("bad.toml"), config).unwrap();
+        cargo_bin_cmd!("bellcheck")
+            .current_dir(dir.path())
+            .args(["scan", ".", "--config", "bad.toml"])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains("bad.toml"));
+    }
+}

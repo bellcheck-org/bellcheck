@@ -1,0 +1,5 @@
+# Opt in with bellcheck scan ./contracts --config bellcheck.example.toml
+format = "json"
+fail-on = "warn"
+# Omit this to detect the installed Stellar CLI.
+# stellar-cli = "30.0.1"

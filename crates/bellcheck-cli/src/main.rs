@@ -47,15 +47,18 @@ enum Command {
 struct ScanArgs {
     /// Path to the crate or workspace to scan
     path: PathBuf,
-    /// Output format
-    #[arg(long, value_enum, default_value_t = FormatArg::Text)]
-    format: FormatArg,
+    /// Load scan defaults from this TOML file
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
+    /// Output format (default text)
+    #[arg(long, value_enum)]
+    format: Option<FormatArg>,
     /// Write the report to a file instead of stdout
     #[arg(long, value_name = "FILE")]
     output: Option<PathBuf>,
     /// Exit with code 1 when a finding has this severity or higher
-    #[arg(long, value_enum, default_value_t = FailOn::Error)]
-    fail_on: FailOn,
+    #[arg(long, value_enum)]
+    fail_on: Option<FailOn>,
     /// stellar-cli version for BELL005 (for example 30.0.1). Default: run `stellar --version` from PATH.
     #[arg(long, value_name = "VERSION")]
     stellar_cli: Option<String>,
@@ -85,7 +88,8 @@ struct ChainArgs {
     fail_on: FailOn,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, ValueEnum, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum FormatArg {
     Text,
     Json,
@@ -104,7 +108,8 @@ impl From<FormatArg> for Format {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum FailOn {
     Error,
     Warn,
@@ -256,6 +261,27 @@ fn run_chain(args: ChainArgs) -> Result<u8, CliError> {
     Ok(exit_code(args.fail_on, &report))
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct ScanConfig {
+    fail_on: Option<FailOn>,
+    format: Option<FormatArg>,
+    stellar_cli: Option<String>,
+}
+
+impl ScanConfig {
+    fn load(path: Option<&Path>) -> Result<Self, CliError> {
+        let Some(path) = path else {
+            return Ok(Self::default());
+        };
+        let raw = fs::read_to_string(path).map_err(|err| {
+            CliError::Usage(format!("cannot read config {}: {err}", path.display()))
+        })?;
+        toml::from_str(&raw)
+            .map_err(|err| CliError::Usage(format!("invalid config {}: {err}", path.display())))
+    }
+}
+
 fn run_scan(args: ScanArgs) -> Result<u8, CliError> {
     if !args.path.exists() {
         return Err(CliError::Usage(format!(
@@ -263,7 +289,10 @@ fn run_scan(args: ScanArgs) -> Result<u8, CliError> {
             args.path.display()
         )));
     }
-    let stellar_cli = resolve_stellar_cli(args.stellar_cli.as_deref())?;
+    let config = ScanConfig::load(args.config.as_deref())?;
+    let format = args.format.or(config.format).unwrap_or(FormatArg::Text);
+    let fail_on = args.fail_on.or(config.fail_on).unwrap_or(FailOn::Error);
+    let stellar_cli = resolve_stellar_cli(args.stellar_cli.or(config.stellar_cli).as_deref())?;
     let project = Project::load(&args.path, stellar_cli)
         .map_err(|err| CliError::Internal(err.to_string()))?;
     let started_at = now_rfc3339().map_err(CliError::Internal)?;
@@ -272,13 +301,13 @@ fn run_scan(args: ScanArgs) -> Result<u8, CliError> {
         started_at,
     };
     let report = scan(&project, &options);
-    let rendered = render(args.format.into(), &report)
+    let rendered = render(format.into(), &report)
         .map_err(|err| CliError::Internal(format!("could not render the report: {err}")))?;
     match &args.output {
         Some(path) => write_output(path, &rendered).map_err(CliError::Internal)?,
         None => print!("{rendered}"),
     }
-    Ok(exit_code(args.fail_on, &report))
+    Ok(exit_code(fail_on, &report))
 }
 
 fn write_output(path: &Path, contents: &str) -> Result<(), String> {
