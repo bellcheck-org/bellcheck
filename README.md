@@ -28,7 +28,7 @@ Expected results:
 3. `scan fixtures/contracts/bell002_fixed --fail-on warn` exits `0` with `No findings.`
 4. `chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA --source fixtures --fail-on warn` exits `1` with one `BELL002C` warning for `deposit` at `contracts/bell002_broken/src/lib.rs:18`.
 
-The recorded testnet contract IDs, `W` addresses and transaction hashes are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). CI runs the workspace tests, formatting and lint checks: see the [CI workflow](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml) and a recorded [passing CI run](https://github.com/bellcheck-org/bellcheck/actions/runs/52247996440) from 28 December 2026.
+The recorded testnet contract IDs, `W` addresses and transaction hashes are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). CI runs the workspace tests, formatting and lint checks on each push to `main`: see the [CI workflow](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml) for the latest run.
 
 ## Who it is for
 
