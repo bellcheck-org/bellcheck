@@ -7,17 +7,45 @@ Bellcheck is a Rust CLI for teams migrating Soroban contracts to Stellar Protoco
 
 A deposit can succeed with a plain account and fail with a muxed destination. Bellcheck flags the parameter to review. Its report shows the rule, confidence, suggested fix and source location when available.
 
-## Try it locally
+[Watch the 55-second terminal demo](https://bellcheck-org.github.io/bellcheck/demo.mp4) · [Linux releases](https://github.com/bellcheck-org/bellcheck/releases)
 
-With Git, Make and Rust installed through rustup, run the demo against the included broken and corrected contracts.
+## Install
+
+Prebuilt binary for Linux x86_64: open [Releases](https://github.com/bellcheck-org/bellcheck/releases/latest), download the `.tar.gz` file and its `.sha256` file, check the hash, then unpack `bellcheck` and put it on your `PATH`.
+
+```sh
+sha256sum -c bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+./bellcheck-0.1.0-x86_64-unknown-linux-gnu/bellcheck --version
+```
+
+Install from source with Cargo (the crates are not published on crates.io yet):
+
+```sh
+cargo install --locked --git https://github.com/bellcheck-org/bellcheck bellcheck-cli
+```
+
+## Verify in five minutes
+
+Start with Rust (rustup), Git and Make installed. The first build takes a few minutes and needs network. The `chain` command also needs network. After `make demo`, the scans run offline.
 
 ```sh
 git clone https://github.com/bellcheck-org/bellcheck.git
 cd bellcheck
 make demo
+cargo run -q -p bellcheck-cli -- scan fixtures/contracts/bell002_broken --fail-on warn
+cargo run -q -p bellcheck-cli -- scan fixtures/contracts/bell002_fixed --fail-on warn
+cargo run -q -p bellcheck-cli -- chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA --source fixtures --fail-on warn
 ```
 
-The initial build downloads the toolchain and dependencies. The demo then scans local files and replays recorded evidence. No wallet or signing key is needed. Look for two BELL001 findings on the broken storage fixture and one BELL002 warning on the broken deposit fixture. Their corrected counterparts should be clean.
+Expected results:
+
+1. `make demo` exits `0`. Every check prints `>> PASS`, and the last line is `All demo checks passed.`
+2. `scan fixtures/contracts/bell002_broken --fail-on warn` exits `1` with one `BELL002` warning for `deposit`. This is a review prompt, not a proof of a bug.
+3. `scan fixtures/contracts/bell002_fixed --fail-on warn` exits `0` with `No findings.`
+4. `chain CBTOJQRMDII3VKX6VLC7RMMP6R6VJIZCCIIZL2CT5TZJ76VWYAOJFKSA --source fixtures --fail-on warn` exits `1` with one `BELL002C` warning for `deposit` at `contracts/bell002_broken/src/lib.rs:18`.
+
+The recorded testnet contract IDs, `W` addresses and transaction hashes are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). CI runs the workspace tests, formatting and lint checks on each push to `main`: see the [CI workflow](https://github.com/bellcheck-org/bellcheck/actions/workflows/ci.yml) for the latest run.
 
 ## What it checks
 
@@ -62,15 +90,35 @@ Open `report.html` in a browser. Select a severity to filter the findings and ex
 
 ### Shared scan settings
 
+This feature requires a build from main after v0.1.0.
+
 Use the [example TOML](bellcheck.example.toml) to select a report format, failure threshold and optional Stellar CLI version.
 
 ```sh
 bellcheck scan fixtures/contracts/bell002_broken --config bellcheck.example.toml
 ```
 
-Expect a JSON warning and exit code 1. Add `--fail-on never` to keep the warning and return 0. Command-line flags take precedence. Bellcheck never loads configuration from the scanned repository automatically. Unknown keys and invalid formats return usage errors. This option applies to `scan` only.
+Expect a JSON warning and exit code 1. Add `--fail-on never` to keep the warning and return 0. Command-line flags take precedence. Scan defaults are opt-in. Keep them separate from the automatically loaded suppression file named `bellcheck.toml`. Unknown keys and invalid formats return usage errors. This option applies to `scan` only.
 
 Exit codes: `0` no findings at or above `--fail-on`; `1` findings at or above `--fail-on`; `2` usage error; `3` internal error.
+
+## Suppress intentional warnings
+
+Put a `bellcheck.toml` file in the scanned root to hide findings that you reviewed and want to keep. Each entry is a file, a directory, or `path:line`, relative to the scanned root. `*` matches every file. Suppressions apply to `scan` and to `chain --source`.
+
+```toml
+[suppress]
+BELL002 = ["contracts/legacy", "contracts/vault/src/lib.rs:12"]
+BELL003 = ["*"]
+```
+
+To suppress one line, add a comment on that line or the line above: `// bellcheck: allow(BELL002)`. To suppress a rule in the whole file, add `// bellcheck: allow-file(BELL002)`.
+
+The report notes how many findings were suppressed and for which rule. Suppressed findings do not count in the summary or exit code. An unknown rule ID or a bad path in `bellcheck.toml` stops the scan with an error. Keep the reason next to each entry, because reviewers can see the config file and the comments in your diff.
+
+## Use it in CI
+
+The [GitHub Action](https://github.com/bellcheck-org/bellcheck-action) (release `v1`) runs `bellcheck scan` and can upload the SARIF report to GitHub code scanning. [`bellcheck-example`](https://github.com/bellcheck-org/bellcheck-example) is a separate repository with a clean contract; it runs the published Action on each push. See the [passing run](https://github.com/bellcheck-org/bellcheck-example/actions/runs/52259669321).
 
 Check a deployed contract over Stellar RPC (needs network; no keys):
 
@@ -110,7 +158,8 @@ Bellcheck is a narrow migration checker, not a security scanner. `scan` reads so
 - `crates/bellcheck-cli`: command line wiring and exit codes.
 - `fixtures/`: Soroban fixture contracts on soroban-sdk 30, in their own Cargo workspace.
 - `scripts/`: `demo.sh` (offline) and `deploy-fixtures.sh` (testnet).
-- `docs/`: `RULES.md`, `LIMITS.md`, `EVIDENCE.md`.
+- `docs/`: `RULES.md`, `LIMITS.md`, `EVIDENCE.md`, `SUBMISSION.md` (submission text and demo shot list).
+- `site/`: landing page and sample HTML report, published at <https://bellcheck-org.github.io/bellcheck/> by `.github/workflows/pages.yml`.
 
 ## Contributing
 
@@ -122,7 +171,7 @@ Start with the [contributor guide](CONTRIBUTING.md). Each repository owns a diff
 
 ## Public repository review
 
-Bellcheck was run on three public Soroban repositories on 27 December 2026, with default options and no `stellar` binary on PATH. Results and false-alarm notes are in [`docs/LIMITS.md`](docs/LIMITS.md).
+Bellcheck was run on three public Soroban repositories on 27 December 2026, with default options and no `stellar` binary on PATH. Results and false-alarm notes are in [`docs/LIMITS.md`](docs/LIMITS.md). The BELL003 rule was tightened and the three repositories were scanned again on 28 December 2026; the counts did not change.
 
 | Repository | Commit | Files | BELL001 | BELL002 | BELL003 | BELL004 | BELL005 |
 |---|---|---|---|---|---|---|---|
@@ -130,7 +179,7 @@ Bellcheck was run on three public Soroban repositories on 27 December 2026, with
 | `OpenZeppelin/stellar-contracts` | `bb10b0a` | 414 | 0 | 14 warn | 3 warn | 0 | 1 error (intentional old crate) |
 | `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn | 0 | 0 | 0 |
 
-All three BELL003 prompts were reviewed by hand. Two pass `id()` to an event helper and one uses it for an explicit policy check, so they are benign. The event struct pattern `to_muxed_id: to.id()` is not flagged. BELL002C (chain mode) was not run on these repositories.
+All three BELL003 prompts were reviewed by hand. Two pass `id()` to an event helper and one uses it for an explicit policy check, so they are benign. The event struct pattern `to_muxed_id: to.id()` is not flagged. BELL002C (chain mode) was not run on these repositories. Intentional findings, such as the `from` payer prompts or the `stellar-contracts` BELL005 lockfile, can be hidden with `bellcheck.toml` or a `// bellcheck: allow(RULE)` comment; the report notes how many findings were suppressed.
 
 ## Related work
 

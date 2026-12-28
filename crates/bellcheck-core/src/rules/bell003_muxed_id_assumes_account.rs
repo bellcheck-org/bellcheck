@@ -149,8 +149,22 @@ impl<'ast> Visit<'ast> for IdVisitor<'_> {
         if let Some(name) = tracked_id_receiver(call, &self.tracked) {
             self.hits.push((call.span(), name));
         }
+        if is_events_publish(call) {
+            // `env.events().publish(topics, data)` sends the id to an event, which
+            // is the intended use. Do not flag `.id()` inside its arguments.
+            return;
+        }
         visit::visit_expr_method_call(self, call);
     }
+}
+
+/// True for `env.events().publish(...)`, the SDK event publish call.
+fn is_events_publish(call: &syn::ExprMethodCall) -> bool {
+    call.method == "publish"
+        && matches!(
+            &*call.receiver,
+            Expr::MethodCall(inner) if inner.method == "events" && inner.args.is_empty()
+        )
 }
 
 fn tracked_id_receiver(call: &syn::ExprMethodCall, tracked: &HashSet<String>) -> Option<String> {
@@ -330,6 +344,37 @@ impl Vault {
 impl Vault {
     pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {
         let event = Deposit { to_muxed_id: wrap(to.id()), amount };
+    }
+}
+"#,
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].message.contains("`to.id()`"));
+    }
+
+    #[test]
+    fn does_not_flag_id_in_event_publish_arguments() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {
+        env.events().publish((symbol_short!("dep"), to.id()), amount);
+    }
+}
+"#,
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn still_flags_id_in_a_non_event_publish_call() {
+        let findings = check(
+            r#"
+#[contractimpl]
+impl Vault {
+    pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {
+        ledger.publish(to.id(), amount);
     }
 }
 "#,

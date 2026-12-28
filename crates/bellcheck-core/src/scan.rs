@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::config::apply_suppressions;
 use crate::model::{
     Finding, ScanReport, Severity, SeverityCounts, Summary, Target, ToolInfo, KNOWN_LIMITS,
     SCHEMA_VERSION,
@@ -29,7 +30,12 @@ pub fn scan(project: &Project, options: &ScanOptions) -> ScanReport {
     for rule in rules::project_rules() {
         rule.check_project(project, &mut findings);
     }
+    let suppression = apply_suppressions(project, &mut findings);
     sort_findings(&mut findings);
+    let mut notes = build_notes(project);
+    if let Some(note) = suppression.note() {
+        notes.push(note);
+    }
     build_report(
         findings,
         Target {
@@ -38,7 +44,7 @@ pub fn scan(project: &Project, options: &ScanOptions) -> ScanReport {
         },
         options.tool_version.clone(),
         options.started_at.clone(),
-        build_notes(project),
+        notes,
         project.files.len(),
     )
 }
@@ -256,6 +262,140 @@ mod tests {
                 ("b.rs".to_string(), 1, "BELL001".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn bellcheck_toml_suppresses_a_file_and_records_a_note() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).expect("create src");
+        std::fs::write(
+            src.join("lib.rs"),
+            "#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n    pub fn credit(env: Env, account: Address, amount: i128) {}\n}\n",
+        )
+        .expect("write source");
+        std::fs::write(
+            dir.path().join("bellcheck.toml"),
+            "[suppress]\nBELL002 = [\"src\"]\n",
+        )
+        .expect("write config");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report.findings.is_empty());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Suppressed 2 finding(s)") && note.contains("BELL002=2")));
+    }
+
+    #[test]
+    fn bellcheck_toml_suppresses_only_the_listed_line() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).expect("create src");
+        std::fs::write(
+            src.join("lib.rs"),
+            "#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n    pub fn credit(env: Env, account: Address, amount: i128) {}\n}\n",
+        )
+        .expect("write source");
+        std::fs::write(
+            dir.path().join("bellcheck.toml"),
+            "[suppress]\nBELL002 = [\"src/lib.rs:3\"]\n",
+        )
+        .expect("write config");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.findings[0].message.contains("`credit`"));
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Suppressed 1 finding(s)")));
+    }
+
+    #[test]
+    fn wildcard_suppresses_project_findings_too() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("create src");
+        std::fs::write(dir.path().join("src/lib.rs"), "pub fn hello() {}\n").expect("write");
+        std::fs::write(
+            dir.path().join("bellcheck.toml"),
+            "[suppress]\nBELL005 = [\"*\"]\n",
+        )
+        .expect("write config");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report.findings.is_empty());
+    }
+
+    #[test]
+    fn inline_allow_comments_suppress_one_line_or_the_whole_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).expect("create src");
+        std::fs::write(
+            src.join("lib.rs"),
+            "#[contractimpl]\nimpl Vault {\n    // bellcheck: allow(BELL002)\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n    pub fn credit(env: Env, account: Address, amount: i128) {}\n}\n",
+        )
+        .expect("write source");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.findings[0].message.contains("`credit`"));
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Suppressed 1 finding(s)")));
+
+        std::fs::write(
+            src.join("lib.rs"),
+            "// bellcheck: allow-file(BELL002)\n#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {}\n    pub fn credit(env: Env, account: Address, amount: i128) {}\n}\n",
+        )
+        .expect("write source");
+        let project = Project::load(dir.path(), None).expect("load");
+        let report = scan(&project, &options());
+        assert!(report.findings.is_empty());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Suppressed 2 finding(s)")));
+    }
+
+    #[test]
+    fn suppression_fixture_keeps_unlisted_warnings_and_drops_listed_ones() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata")
+            .join("suppression");
+        let project = Project::load(&root, None).expect("load");
+        let report = scan(&project, &options());
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.findings[0].message.contains("`deposit`"));
+        assert_eq!(
+            report.findings[0]
+                .location
+                .as_ref()
+                .expect("location")
+                .file
+                .to_string_lossy(),
+            "src/lib.rs"
+        );
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Suppressed 1 finding(s)") && note.contains("BELL002=1")));
+    }
+
+    #[test]
+    fn a_bad_bellcheck_toml_is_a_load_error() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(
+            dir.path().join("bellcheck.toml"),
+            "[suppress]\nBELL999 = []\n",
+        )
+        .expect("write config");
+        let err = Project::load(dir.path(), None).unwrap_err();
+        assert!(err.to_string().contains("invalid bellcheck.toml"));
+        assert!(err.to_string().contains("unknown rule"));
     }
 
     #[test]
