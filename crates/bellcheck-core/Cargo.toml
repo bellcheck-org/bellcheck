@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
 description = "Core model, project loading and Protocol 28/30 migration rules for Bellcheck"
+keywords = ["stellar", "soroban", "migration", "static-analysis"]
+categories = ["development-tools", "parsing"]
 
 [dependencies]
 syn.workspace = true

@@ -13,6 +13,8 @@ version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/bellcheck-org/bellcheck"
+homepage = "https://bellcheck-org.github.io/bellcheck/"
+readme = "README.md"
 
 [workspace.dependencies]
 # Runtime

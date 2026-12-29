@@ -4,10 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
 description = "Read a deployed Soroban contract spec over Stellar RPC and check it (BELL002C)"
+keywords = ["stellar", "soroban", "rpc", "wasm"]
+categories = ["development-tools", "wasm"]
 
 [dependencies]
-bellcheck-core = { path = "../bellcheck-core" }
+bellcheck-core = { version = "0.2.0", path = "../bellcheck-core" }
 stellar-xdr.workspace = true
 stellar-strkey.workspace = true
 ureq.workspace = true
