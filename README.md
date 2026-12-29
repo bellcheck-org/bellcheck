@@ -7,9 +7,17 @@ Bellcheck is a Rust CLI for teams migrating Soroban contracts to Stellar Protoco
 
 A deposit can succeed with a plain account and fail with a muxed destination. Bellcheck flags the parameter to review. Its report shows the rule, confidence, suggested fix and source location when available.
 
-[Watch the 55-second terminal demo](https://bellcheck-org.github.io/bellcheck/demo.mp4) · [Linux releases](https://github.com/bellcheck-org/bellcheck/releases)
+[Watch the 55-second terminal demo](https://bellcheck-org.github.io/bellcheck/demo.mp4) · [Linux releases](https://github.com/bellcheck-org/bellcheck/releases) · [crates.io](https://crates.io/crates/bellcheck-cli)
 
 ## Install
+
+Install from crates.io:
+
+```sh
+cargo install --locked bellcheck-cli --version 0.2.0
+```
+
+Published crates for v0.2.0: [bellcheck-cli](https://crates.io/crates/bellcheck-cli) (installs the `bellcheck` binary), [bellcheck-core](https://crates.io/crates/bellcheck-core), [bellcheck-report](https://crates.io/crates/bellcheck-report) and [bellcheck-chain](https://crates.io/crates/bellcheck-chain).
 
 Prebuilt binary for Linux x86_64: open [Releases](https://github.com/bellcheck-org/bellcheck/releases/latest), download the `.tar.gz` file and its `.sha256` file, check the hash, then unpack `bellcheck` and put it on your `PATH`.
 
@@ -19,10 +27,12 @@ tar -xzf bellcheck-0.2.0-x86_64-unknown-linux-gnu.tar.gz
 ./bellcheck-0.2.0-x86_64-unknown-linux-gnu/bellcheck --version
 ```
 
-Install from source with Cargo (the crates are not published on crates.io yet):
+Or install from the repository source with Cargo:
 
 ```sh
-cargo install --locked --git https://github.com/bellcheck-org/bellcheck bellcheck-cli
+git clone https://github.com/bellcheck-org/bellcheck.git
+cd bellcheck
+cargo install --locked --path crates/bellcheck-cli
 ```
 
 ## Verify in five minutes

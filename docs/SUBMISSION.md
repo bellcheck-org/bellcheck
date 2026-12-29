@@ -12,6 +12,7 @@ Bellcheck is a migration checker for Soroban contracts on Stellar Protocol 28 (A
 - Fixtures and deploy script: <https://github.com/bellcheck-org/bellcheck-fixtures>
 - GitHub Action: <https://github.com/bellcheck-org/bellcheck-action> (release `v1`, <https://github.com/bellcheck-org/bellcheck-action/releases/tag/v1>)
 - Example repo running the Action: <https://github.com/bellcheck-org/bellcheck-example> ([passing run](https://github.com/bellcheck-org/bellcheck-example/actions/runs/52259669321))
+- Crates.io (v0.2.0): <https://crates.io/crates/bellcheck-cli> (installs the `bellcheck` binary), <https://crates.io/crates/bellcheck-core>, <https://crates.io/crates/bellcheck-report>, <https://crates.io/crates/bellcheck-chain>
 - Releases (prebuilt Linux binary, v0.2.0): <https://github.com/bellcheck-org/bellcheck/releases/tag/v0.2.0>
   - Linux x86_64 binary: <https://github.com/bellcheck-org/bellcheck/releases/download/v0.2.0/bellcheck-0.2.0-x86_64-unknown-linux-gnu.tar.gz> (SHA-256 file next to it)
 - Testnet evidence: <https://github.com/bellcheck-org/bellcheck/blob/main/docs/EVIDENCE.md>
@@ -24,7 +25,13 @@ Bellcheck finds the places where a Soroban contract will break, or silently refu
 
 ## How to run
 
-Fastest path, with the prebuilt Linux binary from [Releases v0.2.0](https://github.com/bellcheck-org/bellcheck/releases/tag/v0.2.0), or from source:
+Fastest path, install the v0.2.0 CLI from crates.io:
+
+```sh
+cargo install --locked bellcheck-cli --version 0.2.0
+```
+
+Or use the prebuilt Linux binary from [Releases v0.2.0](https://github.com/bellcheck-org/bellcheck/releases/tag/v0.2.0), or build from source:
 
 ```sh
 git clone https://github.com/bellcheck-org/bellcheck.git
