@@ -118,7 +118,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bellcheck-chain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bellcheck-core",
  "serde_json",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "bellcheck-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
  "bellcheck-chain",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "bellcheck-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cargo-lock",
  "proc-macro2",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "bellcheck-report"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bellcheck-core",
  "insta",

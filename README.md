@@ -14,9 +14,9 @@ A deposit can succeed with a plain account and fail with a muxed destination. Be
 Prebuilt binary for Linux x86_64: open [Releases](https://github.com/bellcheck-org/bellcheck/releases/latest), download the `.tar.gz` file and its `.sha256` file, check the hash, then unpack `bellcheck` and put it on your `PATH`.
 
 ```sh
-sha256sum -c bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf bellcheck-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-./bellcheck-0.1.0-x86_64-unknown-linux-gnu/bellcheck --version
+sha256sum -c bellcheck-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf bellcheck-0.2.0-x86_64-unknown-linux-gnu.tar.gz
+./bellcheck-0.2.0-x86_64-unknown-linux-gnu/bellcheck --version
 ```
 
 Install from source with Cargo (the crates are not published on crates.io yet):
@@ -89,8 +89,6 @@ Open `report.html` in a browser. Select a severity to filter the findings and ex
 | `--stellar-cli` | version, for example `30.0.1` | detect `stellar` on PATH |
 
 ### Shared scan settings
-
-This feature requires a build from main after v0.1.0.
 
 Use the [example TOML](bellcheck.example.toml) to select a report format, failure threshold and optional Stellar CLI version.
 

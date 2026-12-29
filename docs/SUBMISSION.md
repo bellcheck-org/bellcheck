@@ -7,6 +7,7 @@ Bellcheck is a migration checker for Soroban contracts on Stellar Protocol 28 (A
 - Live landing page: <https://bellcheck-org.github.io/bellcheck/>
 - Sample HTML report: <https://bellcheck-org.github.io/bellcheck/Bellcheck-report.html>
 - Demo video (55 seconds, real terminal output, no audio): <https://bellcheck-org.github.io/bellcheck/demo.mp4>
+- Demo video on YouTube: <https://youtu.be/_lBuAicyiNA>
 - Main repo: <https://github.com/bellcheck-org/bellcheck>
 - Fixtures and deploy script: <https://github.com/bellcheck-org/bellcheck-fixtures>
 - GitHub Action: <https://github.com/bellcheck-org/bellcheck-action> (release `v1`, <https://github.com/bellcheck-org/bellcheck-action/releases/tag/v1>)
@@ -39,7 +40,7 @@ The README has an "Install" section and a "Verify in five minutes" block with co
 
 ## Demo video
 
-Watch the 55-second terminal demo: <https://bellcheck-org.github.io/bellcheck/demo.mp4>. It plays real command output captured on 28 December 2026 from a fresh clone at commit `f92d47e`: `make demo`, the broken and fixed scan, and the `chain` check on the deployed testnet contract. There is no audio. The shot list below is the plan for a longer narrated version.
+Watch the 55-second terminal demo: <https://bellcheck-org.github.io/bellcheck/demo.mp4>, or on YouTube: <https://youtu.be/_lBuAicyiNA>. It plays real command output captured on 28 December 2026 from a fresh clone at commit `f92d47e`: `make demo`, the broken and fixed scan, and the `chain` check on the deployed testnet contract. There is no audio. The shot list below is the plan for a longer narrated version.
 
 ## Demo video shot list (about 2 min 30 s, one take)
 
