@@ -18,7 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::model::Finding;
-use crate::project::{display_relative, Project};
+use crate::project::{display_relative, Project, SourceFile};
 use crate::rules;
 use crate::Error;
 
@@ -236,30 +236,58 @@ fn is_suppressed(
         .as_ref()
         .map(|location| display_relative(&location.file));
     let line = finding.location.as_ref().map(|location| location.line);
+    matches_suppression(
+        rule,
+        file.as_deref(),
+        line,
+        config,
+        file.as_deref().and_then(|path| inline.get(path)),
+    )
+}
+
+/// True when a finding at `rule_id` and `line` in `file` is suppressed by
+/// `bellcheck.toml` or an inline allow comment.
+pub fn is_suppressed_at(project: &Project, file: &SourceFile, rule_id: &str, line: u32) -> bool {
+    let inline = parse_inline(&file.text);
+    let file_path = display_relative(&file.relative_path);
+    matches_suppression(
+        rule_id,
+        Some(&file_path),
+        Some(line),
+        &project.config,
+        Some(&inline),
+    )
+}
+
+fn matches_suppression(
+    rule: &str,
+    file: Option<&str>,
+    line: Option<u32>,
+    config: &SuppressionConfig,
+    inline: Option<&FileDirectives>,
+) -> bool {
     if let Some(targets) = config.entries.get(rule) {
         for target in targets {
             if target.path == "*" {
                 return true;
             }
-            if let Some(file_path) = &file {
-                let path_matches = file_path == &target.path
-                    || file_path.starts_with(&format!("{}/", target.path));
+            if let Some(file_path) = file {
+                let path_matches =
+                    file_path == target.path || file_path.starts_with(&format!("{}/", target.path));
                 if path_matches && target.line.is_none_or(|wanted| line == Some(wanted)) {
                     return true;
                 }
             }
         }
     }
-    if let (Some(file_path), Some(line_no)) = (&file, line) {
-        if let Some(directives) = inline.get(file_path) {
-            if directives.allow_file.contains(rule)
-                || directives
-                    .allow_lines
-                    .get(&line_no)
-                    .is_some_and(|ids| ids.contains(rule))
-            {
-                return true;
-            }
+    if let (Some(line_no), Some(directives)) = (line, inline) {
+        if directives.allow_file.contains(rule)
+            || directives
+                .allow_lines
+                .get(&line_no)
+                .is_some_and(|ids| ids.contains(rule))
+        {
+            return true;
         }
     }
     false
@@ -460,6 +488,28 @@ BELL003 = ["*"]
         let config = SuppressionConfig::load(dir.path()).expect("load");
         assert!(config.entries.is_empty());
         assert!(config.source.is_none());
+    }
+
+    #[test]
+    fn is_suppressed_at_matches_config_and_inline_comments() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let src = dir.path().join("src");
+        fs::create_dir_all(&src).expect("src");
+        fs::write(
+            src.join("lib.rs"),
+            "// bellcheck: allow(BELL001)\npub fn f() {}\n",
+        )
+        .expect("write");
+        fs::write(
+            dir.path().join("bellcheck.toml"),
+            "[suppress]\nBELL003 = [\"src\"]\n",
+        )
+        .expect("config");
+        let project = Project::load(dir.path(), None).expect("load");
+        let file = &project.files[0];
+        assert!(is_suppressed_at(&project, file, "BELL001", 2));
+        assert!(!is_suppressed_at(&project, file, "BELL002", 2));
+        assert!(is_suppressed_at(&project, file, "BELL003", 99));
     }
 
     #[test]

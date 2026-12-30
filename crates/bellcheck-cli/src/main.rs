@@ -8,8 +8,8 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use semver::Version;
 
 use bellcheck_core::{
-    apply_suppressions, build_report, scan, Finding, Project, ScanOptions, ScanReport, Severity,
-    SuppressionSummary, Target,
+    apply_fixes, apply_suppressions, build_report, scan, Finding, FixOptions, Project, ScanOptions,
+    ScanReport, Severity, SuppressionSummary, Target,
 };
 use bellcheck_report::{render, Format};
 
@@ -63,6 +63,15 @@ struct ScanArgs {
     /// stellar-cli version for BELL005 (for example 30.0.1). Default: run `stellar --version` from PATH.
     #[arg(long, value_name = "VERSION")]
     stellar_cli: Option<String>,
+    /// Apply safe automatic fixes for high-confidence findings (BELL001)
+    #[arg(long)]
+    fix: bool,
+    /// With --fix or alone, also apply opt-in review-prompt fixes (BELL002, BELL003)
+    #[arg(long)]
+    fix_review: bool,
+    /// With --fix, show the edits without writing files
+    #[arg(long)]
+    dry_run: bool,
 }
 
 #[derive(Args)]
@@ -300,15 +309,55 @@ fn run_scan(args: ScanArgs) -> Result<u8, CliError> {
     let config = ScanConfig::load(args.config.as_deref())?;
     let format = args.format.or(config.format).unwrap_or(FormatArg::Text);
     let fail_on = args.fail_on.or(config.fail_on).unwrap_or(FailOn::Error);
+    let do_fix = args.fix || args.fix_review;
+    if args.dry_run && !do_fix {
+        return Err(CliError::Usage(
+            "--dry-run needs --fix or --fix-review".to_string(),
+        ));
+    }
     let stellar_cli = resolve_stellar_cli(args.stellar_cli.or(config.stellar_cli).as_deref())?;
-    let project = Project::load(&args.path, stellar_cli)
+    let project = Project::load(&args.path, stellar_cli.clone())
         .map_err(|err| CliError::Internal(err.to_string()))?;
+    let mut fix_note = None;
+    let project = if do_fix {
+        let fix_options = FixOptions {
+            review: args.fix_review,
+            dry_run: args.dry_run,
+        };
+        let fix_report = apply_fixes(&project, &fix_options)
+            .map_err(|err| CliError::Internal(err.to_string()))?;
+        if fix_report.edits.is_empty() {
+            fix_note = Some("Fix: no automatic fixes were found.".to_string());
+        } else {
+            for edit in &fix_report.edits {
+                let action = if args.dry_run { "would fix" } else { "fixed" };
+                eprintln!(
+                    "{action} {}:{} [{}] `{}` -> `{}`",
+                    edit.file, edit.line, edit.rule_id, edit.old, edit.new
+                );
+            }
+            if let Some(note) = fix_report.note() {
+                fix_note = Some(format!("Fix: {note}"));
+            }
+        }
+        if args.dry_run {
+            project
+        } else {
+            Project::load(&args.path, stellar_cli)
+                .map_err(|err| CliError::Internal(err.to_string()))?
+        }
+    } else {
+        project
+    };
     let started_at = now_rfc3339().map_err(CliError::Internal)?;
     let options = ScanOptions {
         tool_version: env!("CARGO_PKG_VERSION").to_string(),
         started_at,
     };
-    let report = scan(&project, &options);
+    let mut report = scan(&project, &options);
+    if let Some(note) = fix_note {
+        report.notes.push(note);
+    }
     let rendered = render(format.into(), &report)
         .map_err(|err| CliError::Internal(format!("could not render the report: {err}")))?;
     match &args.output {

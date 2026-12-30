@@ -299,6 +299,89 @@ fn explicit_scan_config_and_command_line_precedence() {
 }
 
 #[test]
+fn fix_applies_a_bell001_fix_and_rescans_clean() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("lib.rs");
+    std::fs::write(
+        &path,
+        "pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {\n    env.storage().persistent().set(&to, &amount);\n}\n",
+    )
+    .expect("write");
+    cargo_bin_cmd!("bellcheck")
+        .args(["scan", dir.path().to_str().expect("utf-8 path"), "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("No findings."))
+        .stdout(predicate::str::contains(
+            "Fix: Applied 1 fix(es) in 1 file(s).",
+        ))
+        .stderr(predicate::str::contains("fixed lib.rs:2 [BELL001]"));
+    let text = std::fs::read_to_string(&path).expect("read");
+    assert!(text.contains("set(&to.address(), &amount)"));
+}
+
+#[test]
+fn fix_leaves_review_prompts_alone_unless_opted_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("lib.rs");
+    let source = "#[contractimpl]\nimpl Vault {\n    pub fn deposit(env: Env, to: Address, amount: i128) {\n        env.storage().persistent().set(&to, &amount);\n    }\n}\n";
+    std::fs::write(&path, source).expect("write");
+    cargo_bin_cmd!("bellcheck")
+        .args(["scan", dir.path().to_str().expect("utf-8 path"), "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("BELL002"));
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), source);
+
+    cargo_bin_cmd!("bellcheck")
+        .args([
+            "scan",
+            dir.path().to_str().expect("utf-8 path"),
+            "--fix-review",
+            "--fail-on",
+            "warn",
+        ])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("No findings."))
+        .stderr(predicate::str::contains("[BELL002]"));
+    let text = std::fs::read_to_string(&path).expect("read");
+    assert!(text.contains("to: soroban_sdk::MuxedAddress"));
+    assert!(text.contains("let to = to.address();"));
+}
+
+#[test]
+fn dry_run_shows_fixes_without_writing_and_needs_a_fix_flag() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("lib.rs");
+    let source = "pub fn deposit(env: Env, to: MuxedAddress, amount: i128) {\n    env.storage().persistent().set(&to, &amount);\n}\n";
+    std::fs::write(&path, source).expect("write");
+    cargo_bin_cmd!("bellcheck")
+        .args([
+            "scan",
+            dir.path().to_str().expect("utf-8 path"),
+            "--dry-run",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--dry-run needs --fix"));
+    cargo_bin_cmd!("bellcheck")
+        .args([
+            "scan",
+            dir.path().to_str().expect("utf-8 path"),
+            "--fix",
+            "--dry-run",
+        ])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "Would apply 1 fix(es) in 1 file(s).",
+        ))
+        .stderr(predicate::str::contains("would fix lib.rs:2 [BELL001]"));
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), source);
+}
+
+#[test]
 fn invalid_config_is_a_usage_error() {
     let dir = tempfile::tempdir().unwrap();
     for config in ["fail_on='never'", "format='pdf'", "fail-on=["] {
