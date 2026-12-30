@@ -8,6 +8,10 @@
 //! This is a compatibility warning, not a bug. A contract that never wants muxed
 //! addresses needs no change.
 
+use syn::spanned::Spanned as _;
+use syn::Type;
+
+use crate::flow::ProjectAnalysis;
 use crate::model::{Confidence, Finding, Location, RuleMeta, Severity};
 use crate::project::SourceFile;
 use crate::rules::Rule;
@@ -62,62 +66,108 @@ impl Rule for Bell002PlainAddressDestination {
         META
     }
 
-    fn check_file(&self, file: &SourceFile, out: &mut Vec<Finding>) {
-        if is_test_file(&file.relative_path) {
-            return;
+    fn check_file(&self, file: &SourceFile, _analysis: &ProjectAnalysis, out: &mut Vec<Finding>) {
+        for flagged in flagged_params(file) {
+            let trait_note = if flagged.trait_impl {
+                " The signature comes from a trait, so the trait must change too."
+            } else {
+                ""
+            };
+            let message = format!(
+                "Review prompt (compatibility, not a bug): `{}` takes `{}` as a plain `Address`, so the host rejects `W` (muxed contract) and `M` (muxed account) addresses. Check by hand whether this parameter should accept muxed addresses; if yes, take `MuxedAddress` instead.{trait_note}",
+                flagged.function_name, flagged.param_name
+            );
+            out.push(Finding::from_meta(
+                &META,
+                Some(Location::from_span(
+                    file.relative_path.clone(),
+                    flagged.span,
+                )),
+                message,
+            ));
         }
-        let aliases = type_aliases(&file.ast);
-        for impl_block in contract_impls(&file.ast) {
-            if attr_is_cfg_test(&impl_block.attrs) {
+    }
+}
+
+/// A destination parameter flagged by BELL002. Shared by the rule and the
+/// opt-in review fix so both read the same selection.
+pub(crate) struct FlaggedParam<'a> {
+    /// Name of the contract function.
+    pub function_name: String,
+    /// Name of the destination parameter.
+    pub param_name: String,
+    /// Span of the parameter declaration, used for the finding location.
+    pub span: proc_macro2::Span,
+    /// Span of the parameter type, used for the type edit.
+    pub type_span: proc_macro2::Span,
+    /// True when the signature comes from a trait impl.
+    pub trait_impl: bool,
+    /// True when the parameter type is written as a plain `Address` path.
+    pub raw_address: bool,
+    /// Function body, used to skip functions that read `.id()` on the parameter.
+    pub function_block: &'a syn::Block,
+}
+
+/// Contract functions and destination parameters that BELL002 flags.
+pub(crate) fn flagged_params(file: &SourceFile) -> Vec<FlaggedParam<'_>> {
+    let mut flagged = Vec::new();
+    if is_test_file(&file.relative_path) {
+        return flagged;
+    }
+    let aliases = type_aliases(&file.ast);
+    for impl_block in contract_impls(&file.ast) {
+        if attr_is_cfg_test(&impl_block.attrs) {
+            continue;
+        }
+        for function in contract_functions(impl_block) {
+            let function_name = function.sig.ident.to_string();
+            if !TRANSFER_LIKE.contains(&function_name.as_str()) {
                 continue;
             }
-            for function in contract_functions(impl_block) {
-                let function_name = function.sig.ident.to_string();
-                if !TRANSFER_LIKE.contains(&function_name.as_str()) {
+            let all_params = typed_params(&function.sig);
+            // A function that already takes a `MuxedAddress` has its muxed
+            // destination covered, so weak names such as `from` are not
+            // treated as the destination there.
+            let has_muxed_param = all_params.iter().any(|(_, ty, _)| {
+                type_last_segment(ty, &aliases).as_deref() == Some("MuxedAddress")
+            });
+            let address_params: Vec<_> = all_params
+                .into_iter()
+                .filter(|(_, ty, _)| type_last_segment(ty, &aliases).as_deref() == Some("Address"))
+                .collect();
+            let has_strong_name = address_params
+                .iter()
+                .any(|(name, _, _)| DESTINATION_NAMES.contains(&name.as_str()));
+            let destination_names = if has_strong_name || has_muxed_param {
+                DESTINATION_NAMES
+            } else {
+                FALLBACK_DESTINATION_NAMES
+            };
+            for (param_name, ty, span) in address_params {
+                if !destination_names.contains(&param_name.as_str()) {
                     continue;
                 }
-                let all_params = typed_params(&function.sig);
-                // A function that already takes a `MuxedAddress` has its muxed
-                // destination covered, so weak names such as `from` are not
-                // treated as the destination there.
-                let has_muxed_param = all_params.iter().any(|(_, ty, _)| {
-                    type_last_segment(ty, &aliases).as_deref() == Some("MuxedAddress")
-                });
-                let address_params: Vec<_> = all_params
-                    .into_iter()
-                    .filter(|(_, ty, _)| {
-                        type_last_segment(ty, &aliases).as_deref() == Some("Address")
-                    })
-                    .collect();
-                let has_strong_name = address_params
-                    .iter()
-                    .any(|(name, _, _)| DESTINATION_NAMES.contains(&name.as_str()));
-                let destination_names = if has_strong_name || has_muxed_param {
-                    DESTINATION_NAMES
-                } else {
-                    FALLBACK_DESTINATION_NAMES
+                let raw_address = match ty {
+                    Type::Path(path) if path.qself.is_none() => path
+                        .path
+                        .segments
+                        .last()
+                        .is_some_and(|segment| segment.ident == "Address"),
+                    _ => false,
                 };
-                for (param_name, _, span) in address_params {
-                    if !destination_names.contains(&param_name.as_str()) {
-                        continue;
-                    }
-                    let trait_note = if impl_block.trait_.is_some() {
-                        " The signature comes from a trait, so the trait must change too."
-                    } else {
-                        ""
-                    };
-                    let message = format!(
-                        "Review prompt (compatibility, not a bug): `{function_name}` takes `{param_name}` as a plain `Address`, so the host rejects `W` (muxed contract) and `M` (muxed account) addresses. Check by hand whether this parameter should accept muxed addresses; if yes, take `MuxedAddress` instead.{trait_note}"
-                    );
-                    out.push(Finding::from_meta(
-                        &META,
-                        Some(Location::from_span(file.relative_path.clone(), span)),
-                        message,
-                    ));
-                }
+                flagged.push(FlaggedParam {
+                    function_name: function_name.clone(),
+                    param_name,
+                    span,
+                    type_span: ty.span(),
+                    trait_impl: impl_block.trait_.is_some(),
+                    raw_address,
+                    function_block: &function.block,
+                });
             }
         }
     }
+    flagged
 }
 
 #[cfg(test)]
@@ -132,8 +182,9 @@ mod tests {
     fn check_at(relative_path: &str, source: &str) -> Vec<Finding> {
         let mut file = source_file_for_test(source);
         file.relative_path = std::path::PathBuf::from(relative_path);
+        let analysis = ProjectAnalysis::from_files(&[&file]);
         let mut out = Vec::new();
-        Bell002PlainAddressDestination.check_file(&file, &mut out);
+        Bell002PlainAddressDestination.check_file(&file, &analysis, &mut out);
         out
     }
 

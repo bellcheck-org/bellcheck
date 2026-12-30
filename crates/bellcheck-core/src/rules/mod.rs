@@ -4,6 +4,7 @@
 //! reads the in-memory project. Rules never read the clock, the environment,
 //! the network or run processes.
 
+use crate::flow::ProjectAnalysis;
 use crate::model::{Finding, RuleMeta};
 use crate::project::{Project, SourceFile};
 
@@ -13,7 +14,7 @@ pub trait Rule {
     fn meta(&self) -> RuleMeta;
 
     /// Check one file and push any findings.
-    fn check_file(&self, file: &SourceFile, out: &mut Vec<Finding>);
+    fn check_file(&self, file: &SourceFile, analysis: &ProjectAnalysis, out: &mut Vec<Finding>);
 }
 
 /// A rule that checks the whole project.

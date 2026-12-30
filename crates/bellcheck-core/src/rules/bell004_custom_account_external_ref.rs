@@ -11,6 +11,7 @@
 use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
+use crate::flow::ProjectAnalysis;
 use crate::model::{Confidence, Finding, Location, RuleMeta, Severity};
 use crate::project::SourceFile;
 use crate::rules::Rule;
@@ -47,7 +48,7 @@ impl Rule for Bell004CustomAccountExternalRef {
         META
     }
 
-    fn check_file(&self, file: &SourceFile, out: &mut Vec<Finding>) {
+    fn check_file(&self, file: &SourceFile, _analysis: &ProjectAnalysis, out: &mut Vec<Finding>) {
         if is_test_file(&file.relative_path) {
             return;
         }
@@ -107,8 +108,9 @@ mod tests {
 
     fn check(text: &str) -> Vec<Finding> {
         let file = source_file_for_test(text);
+        let analysis = ProjectAnalysis::from_files(&[&file]);
         let mut out = Vec::new();
-        Bell004CustomAccountExternalRef.check_file(&file, &mut out);
+        Bell004CustomAccountExternalRef.check_file(&file, &analysis, &mut out);
         out
     }
 

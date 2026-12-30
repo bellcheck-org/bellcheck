@@ -22,9 +22,10 @@ pub struct ScanOptions {
 /// Run every registered rule on `project` and build a sorted, deterministic report.
 pub fn scan(project: &Project, options: &ScanOptions) -> ScanReport {
     let mut findings = Vec::new();
+    let analysis = crate::flow::ProjectAnalysis::build(project);
     for rule in rules::file_rules() {
         for file in &project.files {
-            rule.check_file(file, &mut findings);
+            rule.check_file(file, &analysis, &mut findings);
         }
     }
     for rule in rules::project_rules() {
