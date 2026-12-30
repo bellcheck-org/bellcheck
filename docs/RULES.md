@@ -7,10 +7,12 @@ Every finding carries: rule id, severity, confidence, location when it applies, 
 ### BELL001 muxed-storage-key
 
 - **Severity:** error. **Confidence:** high.
-- **Kind:** per-file rule over each function body.
-- **What it flags:** a value of type `MuxedAddress` (a parameter, or a local bound from one) used as a storage key, directly or inside a tuple, array, or tuple-struct, struct or enum constructor, in a call to `env.storage().<persistent|instance|temporary>().<get|set|has|remove|extend_ttl>(KEY, ...)`. This includes immutable local handles such as `let s = env.storage().temporary(); s.has(&to)`.
+- **Kind:** per-function rule with project-wide value-flow analysis. The analysis reads struct definitions and helper summaries from every scanned file.
+- **What it flags:** a value of type `MuxedAddress` used as a storage key, directly or inside a tuple, array, or tuple-struct, struct or enum constructor, in a call to `env.storage().<persistent|instance|temporary>().<get|set|has|remove|extend_ttl>(KEY, ...)`. This includes immutable local handles such as `let s = env.storage().temporary(); s.has(&to)`.
+- **Value tracking:** a key is tainted when it comes from a `MuxedAddress` parameter, a typed local, a struct field whose type is `MuxedAddress` (including nested struct fields), a struct constructor that receives a tainted value, a helper function or method whose return depends on a tainted argument, or a simple local `macro_rules!` macro (one arm, no repetition) that expands to a tainted expression. Helper summaries are computed over the scanned tree with a fixed-point pass, so values from another module in the same scan are followed. Unknown helper calls and unknown fields do not make a value tainted.
 - **Why:** Protocol 30 "Bell" (CAP-84). A muxed contract address cannot be used in a contract storage key. The host traps.
 - **Fix:** key storage by `to.address()` (the underlying `G...` or `C...` address). Put `to.id()` in events, or in the stored value, when you need to attribute deposits to one customer.
+- **Auto-fix:** `bellcheck scan <path> --fix` replaces direct, fixable key expressions with `.address()` (see "Automatic fixes").
 
 Flagged:
 
@@ -55,7 +57,7 @@ impl Vault {
 }
 ```
 
-- **Not flagged:** keys that use `to.address()`; plain `Address` keys.
+- **Not flagged:** keys that use `to.address()`; plain `Address` keys; keys whose only taint path comes from an undefined or unknown helper.
 - **Testnet proof:** `docs/EVIDENCE.md`, entry EV-001, fixtures `bell001_broken` and `bell001_fixed`.
 - **Sources:**
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
@@ -66,6 +68,7 @@ impl Vault {
 
 - **Severity:** warn. **Confidence:** medium.
 - **Kind:** per-file rule over `#[contractimpl]` blocks, both inherent impls and trait impls. Test code is skipped.
+- **Auto-fix:** review-prompt fix is opt-in with `--fix-review` (see "Automatic fixes").
 - **What it flags:** a `pub fn` (or a trait-impl method without `pub`) whose name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and that has a destination parameter typed as plain `Address`. Destination names have two tiers: strong names (`to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) are always checked; weaker names (`from`, `user`, `account`) are checked only when the function has no strong destination name and takes no `MuxedAddress` parameter.
 - **Why:** Protocol 30. A function declared with a plain `Address` rejects a `W` (muxed contract) address. A function declared with `MuxedAddress` accepts both plain and muxed addresses.
 - **This is a review prompt, not a bug.** The message starts with "Review prompt (compatibility, not a bug)". A contract that never wants muxed addresses needs no change. Treat each finding as a question: should this function accept deposits to `W` addresses? When the function is a trait-impl method, the message notes that the signature comes from the trait.
@@ -115,8 +118,9 @@ impl Vault {
 ### BELL003 muxed-id-assumes-account
 
 - **Severity:** warn. **Confidence:** low.
-- **Kind:** per-file rule over each function body. Test files, `#[cfg(test)]` functions and `#[cfg(test)]` impl blocks are skipped.
-- **What it flags:** a call to `.id()` on a value known to be a `MuxedAddress` (a parameter typed `MuxedAddress`, an alias of it, or a local bound from one, including through `clone()`).
+- **Kind:** per-function rule with the same project-wide value-flow analysis as BELL001. Test files, `#[cfg(test)]` functions and `#[cfg(test)]` impl blocks are skipped.
+- **What it flags:** a call to `.id()` on a value known to be a `MuxedAddress`: a parameter typed `MuxedAddress` or an alias of it, a local bound from one (including through `clone()`), a struct field typed `MuxedAddress`, a helper result typed `MuxedAddress`, or a value from a simple local macro expansion.
+- **Auto-fix:** review-prompt fix is opt-in with `--fix-review` (see "Automatic fixes").
 - **Why:** Protocol 30 "Bell" (CAP-84). Before v30 a muxed address with an id was always a muxed account (`M...`). In v30 it may also be a muxed contract (`W...`). A contract that reads `id()` must not assume the base address is an account. Use `address()` for the address that holds a balance or authorizes; keep `id()` for events and off-chain attribution.
 - **This is a review prompt, not a bug.** The message starts with "Review prompt". Reading `id()` for an event or for stored attribution data is correct and needs no change.
 - **Fix:** if the code uses the id as an account identity, use `to.address()` for the address that holds the balance or authorizes, and keep `to.id()` only in events or stored attribution data.
@@ -222,6 +226,17 @@ impl CustomAccountInterface for Account {
   - Bell, Protocol 30 upgrade guide: <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>
   - Soroban Rust SDK v30 post: <https://stellar.org/blog/developers/soroban-rust-sdk-v30>
 
+## Automatic fixes
+
+`bellcheck scan <path> --fix` applies safe edits for high-confidence findings and writes the changed files. It prints every edit to stderr as `fixed <file>:<line> [<rule>] '<old>' -> '<new>'`, writes the edits to the report notes, scans the changed files again, and sets the exit code from the new scan.
+
+- **BELL001 (on by default with `--fix`):** replace a tainted key path with `<name>.address()`. Bellcheck fixes direct parameter or local uses, tuple and array elements, `.clone()`/`.to_val()`/`.as_val()` wrappers, and local tuple keys whose elements are directly fixable and whose local is used only as a storage key. It does not edit keys that come from a helper return or a struct constructor, keys that go through macro expansion, typed tuple locals, or fields of a struct with a `MuxedAddress`-typed field, because there is no single edit that keeps the types valid. Those findings stay in the report.
+- Suppressed findings are not fixed. `bellcheck.toml` entries and inline allow comments apply to fixes too.
+- **BELL002 (opt-in with `--fix-review`):** change the destination parameter type to `soroban_sdk::MuxedAddress` and insert `let <name> = <name>.address();` at the top of the function. Bellcheck skips trait impls (the trait must change too), type aliases, and functions that read `.id()` on the parameter. Check the diff and tests after this edit.
+- **BELL003 (opt-in with `--fix-review`):** replace a flagged `<name>.id()` read with `<name>.address()`. Check the diff and tests after this edit; keep `.id()` in events where you need attribution.
+
+Use `--dry-run` with `--fix` or `--fix-review` to list the edits without writing files. Review prompts are never fixed by `--fix` alone.
+
 ## Suppressing a finding
 
 A finding that you reviewed and accept can be suppressed without changing the rule:
@@ -234,3 +249,4 @@ The report notes how many findings were suppressed per rule. Suppressions apply 
 ## Not built yet
 
 - Rule documentation generation.
+- Fixes for BELL004 and BELL005; those findings keep their manual fix hints.

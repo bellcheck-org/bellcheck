@@ -97,6 +97,9 @@ Open `report.html` in a browser. Select a severity to filter the findings and ex
 | `--output` | file path | stdout |
 | `--fail-on` | `error`, `warn`, `never` | `error` |
 | `--stellar-cli` | version, for example `30.0.1` | detect `stellar` on PATH |
+| `--fix` | edit files to fix high-confidence BELL001 findings | off |
+| `--fix-review` | also apply opt-in review-prompt fixes (BELL002, BELL003) | off |
+| `--dry-run` | with `--fix` or `--fix-review`, show edits without writing files | off |
 
 ### Shared scan settings
 
@@ -109,6 +112,24 @@ bellcheck scan fixtures/contracts/bell002_broken --config bellcheck.example.toml
 Expect a JSON warning and exit code 1. Add `--fail-on never` to keep the warning and return 0. Command-line flags take precedence. Scan defaults are opt-in. Keep them separate from the automatically loaded suppression file named `bellcheck.toml`. Unknown keys and invalid formats return usage errors. This option applies to `scan` only.
 
 Exit codes: `0` no findings at or above `--fail-on`; `1` findings at or above `--fail-on`; `2` usage error; `3` internal error.
+
+## Auto-fix
+
+Add `--fix` to apply safe edits for high-confidence BELL001 findings. Bellcheck changes each storage key that holds a `MuxedAddress` to use `.address()`, then scans again and shows the remaining findings. Review the diff before you commit.
+
+```sh
+cargo run -p bellcheck-cli -- scan path/to/contract --fix
+cargo run -p bellcheck-cli -- scan path/to/contract --fix --dry-run
+```
+
+`--fix` skips keys that come from a helper return value or a struct constructor, keys in macro-expanded code, typed tuple locals, aliases, and fields of a struct with a `MuxedAddress`-typed field, because there is no single safe edit for those cases. It also fixes a local tuple key only when the local is used only as a storage key. Suppressed findings are not fixed. Every other skipped finding stays in the report for a human to fix.
+
+Review prompts need a human decision, so their fixes are opt-in with `--fix-review`:
+
+- **BELL002:** change the destination parameter to `soroban_sdk::MuxedAddress` and add `let <name> = <name>.address();` at the top of the function. Bellcheck skips trait impls, type aliases, and functions that read `.id()` on the parameter.
+- **BELL003:** replace the flagged `<name>.id()` read with `<name>.address()`.
+
+These review-prompt edits are a starting point, not a proof. Check types and tests after you apply them, and keep `to.id()` in events where you need attribution. Every edit is printed to stderr as `file:line [RULE] old -> new`. Use `--dry-run` to see the edits without writing files.
 
 ## Suppress intentional warnings
 
@@ -156,11 +177,11 @@ make demo-live
 
 ## Limits
 
-Bellcheck is a narrow migration checker, not a security scanner. `scan` reads source code and `Cargo.lock`; it never builds or runs the code it scans, and it makes no network calls. `chain` makes read-only `getLedgerEntries` calls to the RPC endpoint you give it. BELL002, BELL002C and BELL003 work from syntax, names and types, and are heuristics: treat each finding as a review prompt, not a proof of a bug. Read [`docs/LIMITS.md`](docs/LIMITS.md) for the full list.
+Bellcheck is a narrow migration checker, not a security scanner. `scan` reads source code and `Cargo.lock`; it never builds or runs the code it scans, and it makes no network calls. `chain` makes read-only `getLedgerEntries` calls to the RPC endpoint you give it. BELL001 and BELL003 follow values through local bindings, struct fields, helper returns and simple local `macro_rules!` macros in the scanned tree. Generics, trait dispatch, unknown calls and attribute macros are not followed. BELL002 and BELL002C work from syntax, names and types. BELL002, BELL003, BELL004 and BELL002C are heuristics: treat each finding as a review prompt, not a proof of a bug. Read [`docs/LIMITS.md`](docs/LIMITS.md) for the full list.
 
 ## Repository layout
 
-- `crates/bellcheck-core`: data model, project loading, rules.
+- `crates/bellcheck-core`: data model, project loading, rules, value-flow analysis and auto-fix.
 - `crates/bellcheck-report`: text, JSON, SARIF and HTML output.
 - `crates/bellcheck-chain`: contract spec reading over Stellar RPC (chain mode, BELL002C).
 - `crates/bellcheck-cli`: command line wiring and exit codes.
@@ -188,6 +209,10 @@ Bellcheck was run on three public Soroban repositories on 27 December 2026, with
 | `blend-capital/blend-contracts` | `895845f` | 88 | 0 | 2 warn | 0 | 0 | 0 |
 
 All three BELL003 prompts were reviewed by hand. Two pass `id()` to an event helper and one uses it for an explicit policy check, so they are benign. The event struct pattern `to_muxed_id: to.id()` is not flagged. BELL002C (chain mode) was not run on these repositories. Intentional findings, such as the `from` payer prompts or the `stellar-contracts` BELL005 lockfile, can be hidden with `bellcheck.toml` or a `// bellcheck: allow(RULE)` comment; the report notes how many findings were suppressed.
+
+After the value-flow engine and auto-fix were added on 30 December 2026, the three repositories were scanned again with the same command: `soroban-examples` `2c482d3`, `stellar-contracts` `e330dec` and `blend-contracts` `895845f`. The counts did not change (131, 414 and 88 files; BELL002 8, 14 and 2; BELL003 0, 3 and 0; BELL005 0, 1 and 0). The new engine added no findings on these repositories.
+
+On 30 December 2026, the value-flow engine was also run on 30 more public Soroban repositories. The scans covered 2547 files and gave 50 BELL002 warnings, 1 BELL003 warning and 0 BELL001, BELL004 or BELL005 findings. The only BELL003 hit is a benign event use in vendored `soroban-env-host` code in `StellarHyperion/stellarhyperion-contracts`. No BELL001 hit is a real defect. `D-Indexer/Indexer-Contract` has an invalid `Cargo.lock`; its count comes from a copy with the lockfile moved aside. The full table and notes are in [`docs/LIMITS.md`](docs/LIMITS.md).
 
 ## Related work
 

@@ -22,7 +22,7 @@ Bellcheck is a migration checker for Soroban contracts on Stellar Protocol 28 (A
 
 ## Short description
 
-Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and new SDK and CLI build rules. It has six rules (BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C), text, JSON, SARIF and HTML reports, an offline demo, a check for deployed contracts over testnet RPC (`chain`) and a published GitHub Action. Intentional findings can be suppressed in `bellcheck.toml` or with an inline `// bellcheck: allow(RULE)` comment.
+Bellcheck finds the places where a Soroban contract will break, or silently refuse customers, after Stellar added muxed contract addresses (`W...`), external contract executables and new SDK and CLI build rules. It has six rules (BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C), value-flow analysis for `MuxedAddress` values, optional auto-fix (`--fix`, `--fix-review`, `--dry-run`), text, JSON, SARIF and HTML reports, an offline demo, a check for deployed contracts over testnet RPC (`chain`) and a published GitHub Action. Intentional findings can be suppressed in `bellcheck.toml` or with an inline `// bellcheck: allow(RULE)` comment.
 
 ## How to run
 
@@ -45,7 +45,7 @@ The README has an "Install" section and a "Verify in five minutes" block with co
 ## Testnet proof
 
 - `docs/EVIDENCE.md` holds the real testnet contract IDs, `W` addresses, Wasm hashes and transaction hashes for EV-001, EV-002, the BELL002C deployed-contract check and EV-003 (CAP-85 external executable reference).
-- BELL003 and BELL004 have no testnet fixture and no fixture contracts. They are proven by unit tests only (10 tests for BELL003 and 4 tests for BELL004).
+- BELL003 and BELL004 have no testnet fixture and no fixture contracts. They are proven by unit tests only (12 tests for BELL003 and 4 tests for BELL004).
 
 ## Demo video
 

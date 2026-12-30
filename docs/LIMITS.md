@@ -7,7 +7,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - No general vulnerability analysis: no reentrancy checks, no missing-auth checks, no unwrap checks, no access-control review.
 - No cost or resource analysis.
 - No authorization-tree review, upgrade gating or fleet upgrade tools.
-- No auto-fix, no AI analysis, no formal verification.
+- No AI analysis, no formal verification. Auto-fix is limited to the edits described in "Auto-fix limits".
 - Scan mode never builds or runs the code it scans, and makes no network calls. Chain mode makes read-only `getLedgerEntries` calls to the RPC endpoint.
 - A Stellar Asset Contract has a fixed, network-defined interface and no Wasm spec, so `chain` stops with an error message for it. Wasm contracts and external executable references are checked. External executable reference resolution was checked live on testnet on 27 December 2026 (EV-003 in `docs/EVIDENCE.md`).
 
@@ -15,10 +15,11 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 ### BELL001 muxed-storage-key
 
-- Tracking is per function and by variable name. A `MuxedAddress` hidden in a struct field, passed through a helper function, returned from another function, or built in another module is not tracked.
-- Direct storage calls and immutable local handles such as `let s = env.storage().persistent(); s.set(&to, &amount)` are recognized. Mutable handles, copied handles and handles returned by helpers are outside this check. Simple block shadowing is tracked, but match arms and closure parameters can still confuse name tracking.
-- Macros are not expanded. Generated code is invisible to the rule.
-- A key that is a `Val` converted from a `MuxedAddress` through a helper is not seen.
+- Tracking is not name-only any more. The value-flow engine follows `MuxedAddress` values through locals, tuples, arrays, struct constructors, struct fields (including nested struct fields), helper and method return summaries, and simple local `macro_rules!` definitions (one arm, no repetition) across the scanned tree. An unknown helper call or unknown field does not make a key tainted. Summaries are matched by function name, parameter count and impl type or call qualifier.
+- Direct storage calls and immutable local handles such as `let s = env.storage().persistent(); s.set(&to, &amount)` are recognized. Mutable handles, copied handles and handles returned by helpers are outside this check. Simple block shadowing and direct assignment are tracked, but match arm bindings, closure parameters and values that pass through heap containers (`Vec`, `Map`) can still be missed.
+- Attribute macros such as `#[contractimpl]` and `#[contracttype]` are not expanded. Macros defined with multiple arms, guards or repetitions, and macros from other crates, are not expanded. A single-arm local `macro_rules!` whose body is a simple expression or statement block is expanded at the call site; findings inside the expansion point at the macro call.
+- Generics and trait dispatch are not modeled. An associated call such as `Type::func` or `module::func` is matched to a summary on that type or to a free function. A method call uses the receiver type when it is known from a binding, parameter or helper summary. When the receiver type is not known, any method with that name and parameter count can match. If several summaries match, their taint flows are combined, which can add a finding.
+- A key that is a `Val` converted from a `MuxedAddress` through an unknown helper or external crate is not seen. `to.to_val()` and `to.as_val()` keep the taint when they are called on a tracked value.
 
 ### BELL002 plain-address-destination
 
@@ -33,7 +34,7 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 
 - This rule is a low-confidence review prompt. It flags `.id()` calls on a value typed `MuxedAddress`, except an `.id()` call used directly as a struct field value (the event pattern `to_muxed_id: to.id()`) and an `.id()` inside the arguments of `env.events().publish(...)`. An `.id()` passed as a function argument, for example to an event helper `emit_transfer(..., to.id(), ...)`, is still flagged. An `.id()` nested inside a call in a struct field is also flagged. In the public review, all 3 findings were benign uses (two event helpers and an explicit reject-if-muxed policy). The event publish skip was added on 28 December 2026. The three public repositories were scanned again on 29 December 2026 at the same commits: the counts did not change. The 3 prompts come from an `.id()` passed to an event helper and an explicit reject-if-muxed policy check, not from a direct `env.events().publish` call.
 - Skipping direct struct field values also skips an `.id()` stored directly inside a struct that is not an event, such as a stored balance record. That use gets no prompt.
-- Tracking is per function and by variable name, like BELL001. A `MuxedAddress` stored in a struct field, returned from a helper, or passed through a function call is not tracked.
+- Tracking uses the same value-flow engine as BELL001. A `MuxedAddress` stored in a struct field, returned from a known helper, or built by a simple local `macro_rules!` macro is tracked. The same limits apply: unknown helpers, generics, trait dispatch, attribute macros, multi-arm or repeating macros, and containers are not followed.
 - It cannot tell whether the code assumes the base is an account. It can only point at the `id()` read for a human check.
 - Test files, `#[cfg(test)]` functions and `#[cfg(test)]` impl blocks are skipped.
 
@@ -64,11 +65,19 @@ Bellcheck is a narrowly scoped migration checker for Protocol 28 and 30 rules. I
 - Only soroban-sdk 28 and 30 and later have a verified minimum CLI. Other majors (for example 20.5.0) are not checked.
 - Does not read the `rust-toolchain.toml` or CI files to find a pinned CLI version.
 
+## Auto-fix limits
+
+- `--fix` applies only BELL001 edits. It replaces a fixable key path with `<name>.address()`. It skips keys whose taint comes only from a helper return or a struct constructor, keys expanded from a macro, keys that read a `MuxedAddress` field of a struct whose declared field type would then be wrong, typed tuple locals, and local tuple keys that have any use outside a storage key. Those findings stay in the report with their fix hint.
+- `--fix` edits text in place and does not format, compile or test the result. A key expression with a comment inside a span, an unusual borrow, or code outside the scanned tree can still need a manual fix. Review the diff before you commit.
+- `--fix-review` is opt-in and heuristic. The BELL002 edit changes the parameter type and shadows the parameter with its base address; it skips trait impls, type aliases and functions that read `.id()` on the parameter. The BELL003 edit replaces a flagged `.id()` read with `.address()`. Both can change behavior or fail to type-check where the value is used in another role. Review and compile after applying them.
+- There is no fix for BELL004 or BELL005. There is no undo or backup file; use version control.
+- Fixes run after suppression. A suppressed finding is not fixed, and a key that becomes clean is not suppressed.
+
 ## Whole-tool limits
 
 - Suppressions live in `bellcheck.toml` in the scanned root, or in `// bellcheck: allow(...)` comments. They do not change the code, and the next reviewer sees them in the diff. A suppression hides a finding completely; the report only gives the count per rule in a note.
 - Rust source only. JavaScript, Go and Python clients are not scanned. (The Protocol 30 guide also asks wallets and exchanges to accept `W` addresses, but those clients are out of scope.)
-- Macros such as `#[contractimpl]` and `#[contracttype]` are not expanded. The rule reads the code as written.
+- Attribute macros such as `#[contractimpl]` and `#[contracttype]` are not expanded. The rule reads the code as written. Simple local `macro_rules!` macros in expression and statement position are expanded for BELL001 and BELL003; code generated by other macros is not analyzed.
 - Files that fail to parse are skipped. The report shows a note with the count.
 
 ## False-alarm notes
@@ -147,3 +156,48 @@ None of the three repos had a `__check_auth` that handles contract creation and 
 8. BELL004 returned 0 on these three repos. That is a fair result (they use SDK 30), not proof that old custom accounts are safe. BELL002C was checked against the two deployed BELL002 fixtures, not against these repos.
 9. BELL003 returned 3 review prompts, all benign. A rule on `id()` reads cannot separate events from account logic, so treat it as a checklist item with low confidence. The event struct field and a direct `id()` inside `env.events().publish(...)` are skipped; `id()` passed to a helper call is not. A re-scan on 29 December 2026 after the publish skip gave the same 3 prompts.
 10. BELL002C works offline with `--wasm <FILE>` and can add source lines with `--source <PATH>`. External executable references are resolved because they point to a Wasm contract. EV-003 on testnet confirms this: a child deployed from an `ExternalRef` resolved to owner `CDGIXOYF...`, Wasm hash `9034971c...`, and the BELL002C warning at source line 18. A Stellar Asset Contract has no Wasm spec and is not checked.
+11. On 30 December 2026, after the value-flow engine was added, the three repositories were scanned again at `soroban-examples` `2c482d3`, `stellar-contracts` `e330dec` and `blend-contracts` `895845f`. The counts did not change: BELL002 8, 14 and 2; BELL003 0, 3 and 0; BELL005 0, 1 and 0; BELL001 and BELL004 0 in all three. The new engine added no findings on these repositories.
+
+## Value-flow engine scan of 30 more repositories (30 December 2026)
+
+Bellcheck was run on 30 more public Soroban repositories. Each clone was a shallow clone of the default branch. The command was `bellcheck scan <repo>` with default options. The reports say BELL005's CLI check did not run because `stellar` was not found on PATH, so the BELL005 counts below show only lockfile checks. All 30 repositories have 0 BELL001, 0 BELL004 and 0 BELL005 findings. The 50 BELL002 warnings were not reviewed by hand for this table.
+
+| Repository | Commit | Files | BELL001 | BELL002 | BELL003 | BELL004 | BELL005 |
+|---|---|---|---|---|---|---|---|
+| `ASTROIDX556/astroid-contract` | `8f7d52d` | 77 | 0 | 4 | 0 | 0 | 0 |
+| `CoinFabrik/scout-soroban` | `53157fd` | 125 | 0 | 1 | 0 | 0 | 0 |
+| `D-Indexer/Indexer-Contract` | `5ae3cbd` | 46 | 0 | 1 | 0 | 0 | 0 |
+| `Kinlock-Org/kinlock-contracts` | `e438850` | 22 | 0 | 0 | 0 | 0 | 0 |
+| `Meet-hybrid/soroban-forge` | `ed104b4` | 161 | 0 | 3 | 0 | 0 | 0 |
+| `Pactwright/Pactwright-contracts` | `2264c3d` | 119 | 0 | 0 | 0 | 0 | 0 |
+| `Primex-tech-labs/Educhain-Academy` | `46af011` | 5 | 0 | 0 | 0 | 0 | 0 |
+| `StacksTrench/EpochSend-smartcontract` | `692c654` | 2 | 0 | 0 | 0 | 0 | 0 |
+| `Stellar-Kolo/kolo-contracts` | `2fa6f6c` | 2 | 0 | 0 | 0 | 0 | 0 |
+| `Stellar-Policy-Pay/contracts` | `9143584` | 6 | 0 | 1 | 0 | 0 | 0 |
+| `Stellar-Promiscope/promiscope-contracts` | `744bd62` | 82 | 0 | 0 | 0 | 0 | 0 |
+| `Stellar-Sentinel/sentinel-contracts` | `60d5116` | 2 | 0 | 0 | 0 | 0 | 0 |
+| `Stellar-VaultLink/invofi-contracts` | `ae89db6` | 21 | 0 | 1 | 0 | 0 | 0 |
+| `Stellar-tradehub/stellar-trade-contracts` | `38f4b58` | 13 | 0 | 3 | 0 | 0 | 0 |
+| `StellarAid-network/contracts` | `b581360` | 18 | 0 | 0 | 0 | 0 | 0 |
+| `StellarHyperion/stellarhyperion-contracts` | `3aa75b6` | 396 | 0 | 7 | 1 | 0 | 0 |
+| `Tollcraft/soroban-budget-assert` | `49c6271` | 307 | 0 | 2 | 0 | 0 | 0 |
+| `TrusTrove/TrusTrove-contract` | `08edb91` | 52 | 0 | 3 | 0 | 0 | 0 |
+| `Trustless-Work/trustlesswork-smart-contract-stellar` | `ec41825` | 22 | 0 | 0 | 0 | 0 | 0 |
+| `accensa/accensa-contracts` | `077847d` | 330 | 0 | 4 | 0 | 0 | 0 |
+| `armlynobinguar/Stellar-Bootcamp-2026` | `e7cb102` | 36 | 0 | 0 | 0 | 0 | 0 |
+| `blend-capital/blend-contracts-v2` | `0bf9b74` | 91 | 0 | 2 | 0 | 0 | 0 |
+| `daccred/soroban-by-example` | `897d050` | 41 | 0 | 4 | 0 | 0 | 0 |
+| `kalepail/KALE-sc` | `96a0241` | 19 | 0 | 0 | 0 | 0 | 0 |
+| `salazarsebas/cougr` | `8779423` | 353 | 0 | 0 | 0 | 0 | 0 |
+| `script3/soroban-governor` | `a2ac6de` | 55 | 0 | 4 | 0 | 0 | 0 |
+| `soroswap/core` | `6438eb7` | 74 | 0 | 5 | 0 | 0 | 0 |
+| `stellar/soroban-example-dapp` | `07504b9` | 12 | 0 | 4 | 0 | 0 | 0 |
+| `xycloo/xycloans` | `d9a7ae1` | 34 | 0 | 1 | 0 | 0 | 0 |
+| `yieldstream-org/yieldstream-contract` | `2d5782a` | 24 | 0 | 0 | 0 | 0 | 0 |
+
+Total: 30 repositories, 2547 files scanned, 51 findings (50 BELL002 warnings and 1 BELL003 warning).
+
+- `D-Indexer/Indexer-Contract` has an invalid `Cargo.lock`: the scan stops with an internal error about a `toml_edit` dependency parse failure. The count in the table comes from a copy with that lockfile moved aside, so the 46 files are the source files only and BELL005 did not check its lockfile. The default scan fails on this repository.
+- The first scan found 12 BELL001 hits in `StellarHyperion/stellarhyperion-contracts`, all in test helpers. They were false alarms. `String::from_str(env, text)` matched the return type of `MuxedAddress::from_str(env, text)` from the vendored SDK because helper lookup used only the function name and parameter count. Helper and method lookup now match the impl type or call qualifier, and method calls use the receiver type when it is known. Three regression tests cover this case. The rerun gives 0 BELL001 hits.
+- The only BELL003 hit is `soroban/vendor/soroban-env-host/src/builtin_contracts/stellar_asset_contract/contract.rs:224` in `StellarHyperion/stellarhyperion-contracts`. It passes `to_mux.id()` to the event helper `transfer_maybe_with_issuer`, which puts the id in event data only. This is the intended event pattern from upstream `soroban-env-host` vendor code, not a contract defect.
+- No BELL001 hit is a real defect in these 30 repositories. The single BELL003 hit is benign vendor code.
