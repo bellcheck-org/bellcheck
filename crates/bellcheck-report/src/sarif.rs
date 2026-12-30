@@ -1,5 +1,7 @@
 //! SARIF 2.1.0 report writer.
 
+use std::path::Path;
+
 use bellcheck_core::{Finding, RuleMeta, ScanReport, Severity};
 use serde_json::{json, Value};
 
@@ -93,7 +95,7 @@ fn finding_to_result(finding: &Finding) -> Value {
         }
     });
     if let Some(location) = &finding.location {
-        let uri = location.file.to_string_lossy().replace('\\', "/");
+        let uri = artifact_uri(&location.file);
         result["locations"] = json!([{
             "physicalLocation": {
                 "artifactLocation": { "uri": uri },
@@ -107,4 +109,25 @@ fn finding_to_result(finding: &Finding) -> Value {
         }]);
     }
     result
+}
+
+/// Encode a relative source path as a URI reference, not a form value.
+fn artifact_uri(path: &Path) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let mut uri = String::with_capacity(bytes.len());
+    for &byte in bytes {
+        match byte {
+            b'/' | b'\\' => uri.push('/'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                uri.push(char::from(byte));
+            }
+            _ => {
+                uri.push('%');
+                uri.push(char::from(HEX[usize::from(byte >> 4)]));
+                uri.push(char::from(HEX[usize::from(byte & 0x0f)]));
+            }
+        }
+    }
+    uri
 }
